@@ -28,7 +28,7 @@ function fail(error, headers) {
     AUTH_REQUIRED: 401,
     FIREBASE_NOT_CONFIGURED: 503,
     INVALID_FIREBASE_TOKEN: 401,
-    PROFILE_NOT_FOUND: 403,
+    PROFILE_NOT_FOUND: 403,\n    PROFILE_ALREADY_EXISTS: 409,
     PROFILE_NOT_ACTIVE: 403,
     ADMIN_REQUIRED: 403
   };
@@ -99,6 +99,32 @@ export default {
 
       if (!url.pathname.startsWith("/api/")) return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503, headers);
+
+      if (url.pathname === "/api/register" && request.method === "POST") {
+        const identity = await requireFirebaseUser(request, env);
+        const existing = await env.DB.prepare(
+          "SELECT id FROM users WHERE id = ? OR lower(email) = ? LIMIT 1"
+        ).bind(identity.uid, identity.email).first();
+        if (existing) throw new Error("PROFILE_ALREADY_EXISTS");
+        const body = await request.json();
+        const studentId = String(body.student_id || "").trim().toUpperCase();
+        const firstName = String(body.first_name || "").trim();
+        const lastName = String(body.last_name || "").trim();
+        if (!/^[A-Z0-9_-]{4,20}$/.test(studentId) ||
+            !/^[\\p{L}\\s-]{2,30}$/u.test(firstName) ||
+            !/^[\\p{L}\\s-]{2,30}$/u.test(lastName)) {
+          return json({ ok: false, error: "INVALID_PROFILE_INPUT" }, 400, headers);
+        }
+        const duplicate = await env.DB.prepare(
+          "SELECT id FROM users WHERE student_id = ? OR user_id = ? LIMIT 1"
+        ).bind(studentId, studentId).first();
+        if (duplicate) return json({ ok: false, error: "STUDENT_ID_ALREADY_EXISTS" }, 409, headers);
+        await env.DB.prepare(
+          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, ?, 'user', 1)"
+        ).bind(identity.uid, studentId, studentId, firstName, lastName, identity.email).run();
+        await audit(env, identity.uid, "profile.registered", "user", identity.uid, { student_id: studentId });
+        return json({ ok: true, profile: { id: identity.uid, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email: identity.email, role: "user", active: 1 } }, 201, headers);
+      }
 
       if (url.pathname === "/api/me" && request.method === "GET") {
         const { identity, profile } = await requireProfile(request, env);
@@ -193,7 +219,7 @@ export default {
       return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
     } catch (error) {
       const message = ["AUTH_REQUIRED", "FIREBASE_NOT_CONFIGURED", "INVALID_FIREBASE_TOKEN",
-        "PROFILE_NOT_FOUND", "PROFILE_NOT_ACTIVE", "ADMIN_REQUIRED"].includes(error.message)
+        "PROFILE_NOT_FOUND", "PROFILE_ALREADY_EXISTS", "PROFILE_NOT_ACTIVE", "ADMIN_REQUIRED"].includes(error.message)
         ? error.message : "REQUEST_FAILED";
       return fail(message, headers);
     }
