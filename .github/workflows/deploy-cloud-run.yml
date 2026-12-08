@@ -1,0 +1,84 @@
+name: Deploy Smart Attendance to Google Cloud Run
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - preview/android-webview
+    paths:
+      - '**.php'
+      - 'config/**'
+      - 'includes/**'
+      - 'admin/**'
+      - 'user/**'
+      - 'attendance/**'
+      - 'assets/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/deploy-cloud-run.yml'
+
+permissions:
+  contents: read
+
+env:
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  GCP_REGION: asia-south1
+  SERVICE_NAME: smartattend-web
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        run: |
+          test -n "$GCP_PROJECT_ID" || (echo "Missing GCP_PROJECT_ID secret" && exit 1)
+          test -n "${{ secrets.GCP_SA_KEY }}" || (echo "Missing GCP_SA_KEY secret" && exit 1)
+          test -n "${{ secrets.CLOUD_SQL_CONNECTION_NAME }}" || (echo "Missing CLOUD_SQL_CONNECTION_NAME secret" && exit 1)
+          test -n "${{ secrets.DB_NAME }}" || (echo "Missing DB_NAME secret" && exit 1)
+          test -n "${{ secrets.DB_USER }}" || (echo "Missing DB_USER secret" && exit 1)
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Create Artifact Registry repository if needed
+        run: |
+          gcloud artifacts repositories describe smartattend --location="$GCP_REGION" >/dev/null 2>&1 || \\
+            gcloud artifacts repositories create smartattend --repository-format=docker --location="$GCP_REGION" --description="Smart Attendance images"
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
+
+      - name: Build container
+        run: |
+          IMAGE="$GCP_REGION-docker.pkg.dev/$GCP_PROJECT_ID/smartattend/web:$GITHUB_SHA"
+          gcloud builds submit --tag "$IMAGE" .
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE_NAME" \
+            --image "$IMAGE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --add-cloudsql-instances "${{ secrets.CLOUD_SQL_CONNECTION_NAME }}" \
+            --set-env-vars "DB_SOCKET=/cloudsql/${{ secrets.CLOUD_SQL_CONNECTION_NAME }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_CHARSET=utf8mb4" \
+            --set-secrets "DB_PASS=SMARTATTEND_DB_PASS:latest" \
+            --memory 512Mi \
+            --cpu 1 \
+            --max-instances 3
+
+      - name: Show deployed service URL
+        run: gcloud run services describe "$SERVICE_NAME" --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format='value(status.url)'

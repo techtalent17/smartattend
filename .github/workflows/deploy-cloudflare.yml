@@ -1,0 +1,10 @@
+name: Cloudflare Worker deployment (disabled)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  disabled:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Cloudflare Worker deployment is disabled for this hosting migration."

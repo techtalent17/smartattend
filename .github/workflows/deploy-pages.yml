@@ -1,0 +1,10 @@
+name: Cloudflare Pages deployment (disabled)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  disabled:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Cloudflare Pages deployment is disabled. Use deploy-cloud-run.yml instead."

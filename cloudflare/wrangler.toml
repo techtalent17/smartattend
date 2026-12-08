@@ -1,0 +1,12 @@
+name = "smartattend-api"
+main = "src/index.js"
+compatibility_date = "2026-12-08"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "smartattend-db"
+database_id = "6cc1190f-a14e-4678-9324-d6133af8232a"
+migrations_dir = "migrations"
+
+[vars]
+FIREBASE_PROJECT_ID = "smart-attendance-903ed"

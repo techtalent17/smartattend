@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
+
+android {
+    namespace 'com.smartattendance'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.smartattendance'
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+
+        def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://example.invalid/'
+        buildConfigField 'String', 'WEB_APP_URL', '"' + webAppUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:34.7.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
+}
