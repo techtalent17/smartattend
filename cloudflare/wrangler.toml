@@ -5,7 +5,7 @@ compatibility_date = "2026-12-08"
 [[d1_databases]]
 binding = "DB"
 database_name = "smartattend-db"
-database_id = "6cc1190f-a14e-4678-9324-d6133af8232a"
+database_id = "26c322b0-f14e-4124-84cf-bca839bd9168"
 migrations_dir = "migrations"
 
 [vars]
