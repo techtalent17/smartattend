@@ -65,6 +65,10 @@ async function requireProfile(request, env) {
   ).bind(identity.uid, identity.email).first();
   if (!profile) throw new Error("PROFILE_NOT_FOUND");
   if (!profile.active) throw new Error("PROFILE_NOT_ACTIVE");
+  // Secure bootstrap administrator: only the verified, exact configured email is elevated.
+  if (env.ADMIN_EMAIL && identity.email === String(env.ADMIN_EMAIL).trim().toLowerCase()) {
+    profile.role = "admin";
+  }
   return { identity, profile };
 }
 
