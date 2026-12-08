@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
 
 android {
     namespace 'com.techtalent17.smartattend'
@@ -10,14 +13,23 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0.0'
-        // Set WEB_APP_URL in GitHub Actions repository variables. Required for the GitHub Actions APK build.
+
         def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://YOUR-PHP-HOST/smartattend/'
         buildConfigField 'String', 'WEB_APP_URL', '"' + webAppUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
     }
 
-    buildFeatures { buildConfig true }
+    buildFeatures {
+        buildConfig true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:34.7.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
 }
