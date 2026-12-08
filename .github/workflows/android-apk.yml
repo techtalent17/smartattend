@@ -1,4 +1,4 @@
-name: Build Native Android APK
+name: Build Smart Attendance WebView APK
 
 on:
   workflow_dispatch:
@@ -43,12 +43,12 @@ jobs:
           fi
           echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           test -s app/google-services.json
-      - name: Build native debug APK
+      - name: Build WebView debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: smart-attendance-native-debug-apk
+          name: smart-attendance-webview-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
