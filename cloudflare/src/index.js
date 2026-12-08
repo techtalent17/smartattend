@@ -201,7 +201,7 @@ export default {
         const lastName = String(body.last_name || "").trim();
         const email = String(body.email || "").trim().toLowerCase();
         if (!/^[A-Z0-9_-]{3,30}$/.test(studentId) || !firstName || firstName.length > 80 ||
-            !lastName || lastName.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            !lastName || lastName.length > 80 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
           return json({ ok: false, error: "INVALID_STUDENT_INPUT" }, 400, headers);
         }
         const password = String(body.password || "");
