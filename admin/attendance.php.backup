@@ -1,0 +1,614 @@
+<?php
+session_start();
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/functions.php';
+
+$pageTitle = 'Attendance Management';
+
+require_admin();
+
+/*
+|--------------------------------------------------------------------------
+| Filters
+|--------------------------------------------------------------------------
+*/
+
+$search = trim($_GET['search'] ?? '');
+$date   = trim($_GET['date'] ?? '');
+$status = trim($_GET['status'] ?? '');
+
+$allowedStatuses = ['Present', 'Absent', 'Late'];
+
+if ($status !== '' && !in_array($status, $allowedStatuses, true)) {
+    $status = '';
+}
+
+/*
+|--------------------------------------------------------------------------
+| Pagination
+|--------------------------------------------------------------------------
+*/
+
+$perPage = 20;
+
+$page = (int)($_GET['page'] ?? 1);
+
+if ($page < 1) {
+    $page = 1;
+}
+
+$offset = ($page - 1) * $perPage;
+
+
+/*
+|--------------------------------------------------------------------------
+| Build WHERE
+|--------------------------------------------------------------------------
+*/
+
+$where  = [];
+$params = [];
+
+$where[] = "a.id > 0";
+
+/*
+|--------------------------------------------------------------------------
+| Search
+|--------------------------------------------------------------------------
+*/
+
+if ($search !== '') {
+
+    $where[] = "
+        (
+            u.user_id LIKE ?
+            OR u.first_name LIKE ?
+            OR u.last_name LIKE ?
+            OR u.email LIKE ?
+        )
+    ";
+
+    $searchValue = '%' . $search . '%';
+
+    $params[] = $searchValue;
+    $params[] = $searchValue;
+    $params[] = $searchValue;
+    $params[] = $searchValue;
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Date Filter
+|--------------------------------------------------------------------------
+*/
+
+if ($date !== '') {
+
+    $dateObject = DateTime::createFromFormat('Y-m-d', $date);
+
+    if (
+        $dateObject &&
+        $dateObject->format('Y-m-d') === $date
+    ) {
+        $where[] = "a.attendance_date = ?";
+        $params[] = $date;
+    } else {
+        $date = '';
+    }
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Status Filter
+|--------------------------------------------------------------------------
+*/
+
+if ($status !== '') {
+
+    $where[] = "a.status = ?";
+    $params[] = $status;
+}
+
+
+$whereSql = implode(' AND ', $where);
+
+
+/*
+|--------------------------------------------------------------------------
+| Count Total Records
+|--------------------------------------------------------------------------
+*/
+
+try {
+
+    $countSql = "
+        SELECT COUNT(*)
+        FROM attendance a
+        INNER JOIN users u
+            ON u.id = a.user_id
+        WHERE $whereSql
+    ";
+
+    $countStmt = $pdo->prepare($countSql);
+    $countStmt->execute($params);
+
+    $totalRecords = (int)$countStmt->fetchColumn();
+
+    $totalPages = max(
+        1,
+        (int)ceil($totalRecords / $perPage)
+    );
+
+
+    if ($page > $totalPages) {
+        $page = $totalPages;
+        $offset = ($page - 1) * $perPage;
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Fetch Attendance
+    |--------------------------------------------------------------------------
+    */
+
+    $sql = "
+        SELECT
+            a.id,
+            a.user_id,
+            a.attendance_date,
+            a.status,
+            u.user_id AS student_id,
+            u.first_name,
+            u.last_name,
+            u.email
+        FROM attendance a
+        INNER JOIN users u
+            ON u.id = a.user_id
+        WHERE $whereSql
+        ORDER BY a.attendance_date DESC, a.id DESC
+        LIMIT $perPage OFFSET $offset
+    ";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+
+    $attendanceRecords = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+} catch (PDOException $e) {
+
+    error_log($e->getMessage());
+
+    $attendanceRecords = [];
+    $totalRecords = 0;
+    $totalPages = 1;
+
+    $_SESSION['error'] =
+        'Unable to load attendance records.';
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| CSRF Token
+|--------------------------------------------------------------------------
+*/
+
+$csrfToken = '';
+
+if (function_exists('csrf_token')) {
+    $csrfToken = csrf_token();
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Helper for pagination URLs
+|--------------------------------------------------------------------------
+*/
+
+function attendancePageUrl($pageNumber)
+{
+    $query = $_GET;
+
+    $query['page'] = $pageNumber;
+
+    return '?' . http_build_query($query);
+}
+
+
+require __DIR__ . '/../includes/header.php';
+?>
+
+<section class="admin-page">
+
+    <!-- Header -->
+
+    <div class="admin-page-header">
+
+        <div>
+
+            <div class="eyebrow">
+                ATTENDANCE MANAGEMENT
+            </div>
+
+            <h1>Attendance</h1>
+
+            <p>
+                View, search, filter and manage student attendance records.
+            </p>
+
+        </div>
+
+        <div>
+
+            <a
+                href="<?= h(app_url('admin/dashboard.php')) ?>"
+                class="btn"
+            >
+                ← Dashboard
+            </a>
+
+        </div>
+
+    </div>
+
+
+    <!-- Flash Messages -->
+
+    <?php if (!empty($_SESSION['success'])): ?>
+
+        <div class="alert success">
+            <?= h($_SESSION['success']) ?>
+        </div>
+
+        <?php unset($_SESSION['success']); ?>
+
+    <?php endif; ?>
+
+
+    <?php if (!empty($_SESSION['error'])): ?>
+
+        <div class="alert error">
+            <?= h($_SESSION['error']) ?>
+        </div>
+
+        <?php unset($_SESSION['error']); ?>
+
+    <?php endif; ?>
+
+
+    <!-- Filters -->
+
+    <div class="admin-form-card">
+
+        <form
+            method="get"
+            class="form-grid"
+        >
+
+            <!-- Search -->
+
+            <label class="full">
+
+                Search Student
+
+                <input
+                    type="text"
+                    name="search"
+                    maxlength="100"
+                    value="<?= h($search) ?>"
+                    placeholder="Student ID, name or email"
+                >
+
+            </label>
+
+
+            <!-- Date -->
+
+            <label>
+
+                Attendance Date
+
+                <input
+                    type="date"
+                    name="date"
+                    value="<?= h($date) ?>"
+                >
+
+            </label>
+
+
+            <!-- Status -->
+
+            <label>
+
+                Status
+
+                <select name="status">
+
+                    <option value="">
+                        All Status
+                    </option>
+
+                    <option
+                        value="Present"
+                        <?= $status === 'Present' ? 'selected' : '' ?>
+                    >
+                        Present
+                    </option>
+
+                    <option
+                        value="Absent"
+                        <?= $status === 'Absent' ? 'selected' : '' ?>
+                    >
+                        Absent
+                    </option>
+
+                    <option
+                        value="Late"
+                        <?= $status === 'Late' ? 'selected' : '' ?>
+                    >
+                        Late
+                    </option>
+
+                </select>
+
+            </label>
+
+
+            <!-- Buttons -->
+
+            <div class="full form-actions">
+
+                <button
+                    type="submit"
+                    class="btn"
+                >
+                    Search / Filter
+                    <span>→</span>
+                </button>
+
+                <a
+                    href="<?= h(app_url('admin/attendance.php')) ?>"
+                    class="back-link"
+                >
+                    Clear Filters
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
+
+    <!-- Summary -->
+
+    <div class="admin-form-card">
+
+        <strong>
+            <?= number_format($totalRecords) ?>
+        </strong>
+
+        attendance record<?= $totalRecords == 1 ? '' : 's' ?>
+
+    </div>
+
+
+    <!-- Attendance Table -->
+
+    <div class="admin-table-card">
+
+        <div class="table-responsive">
+
+            <table class="admin-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>#</th>
+
+                        <th>Student ID</th>
+
+                        <th>Student Name</th>
+
+                        <th>Email</th>
+
+                        <th>Date</th>
+
+                        <th>Status</th>
+
+                        <th>Actions</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                <?php if (!$attendanceRecords): ?>
+
+                    <tr>
+
+                        <td
+                            colspan="7"
+                            style="text-align:center;"
+                        >
+                            No attendance records found.
+                        </td>
+
+                    </tr>
+
+                <?php else: ?>
+
+                    <?php foreach ($attendanceRecords as $index => $record): ?>
+
+                        <tr>
+
+                            <td>
+                                <?= $offset + $index + 1 ?>
+                            </td>
+
+
+                            <td>
+                                <?= h($record['student_id']) ?>
+                            </td>
+
+
+                            <td>
+
+                                <?= h(
+                                    trim(
+                                        $record['first_name'] . ' ' .
+                                        $record['last_name']
+                                    )
+                                ) ?>
+
+                            </td>
+
+
+                            <td>
+                                <?= h($record['email']) ?>
+                            </td>
+
+
+                            <td>
+                                <?= h($record['attendance_date']) ?>
+                            </td>
+
+
+                            <td>
+
+                                <?php if ($record['status'] === 'Present'): ?>
+
+                                    <span class="status present">
+                                        Present
+                                    </span>
+
+                                <?php elseif ($record['status'] === 'Late'): ?>
+
+                                    <span class="status late">
+                                        Late
+                                    </span>
+
+                                <?php else: ?>
+
+                                    <span class="status absent">
+                                        Absent
+                                    </span>
+
+                                <?php endif; ?>
+
+                            </td>
+
+
+                            <td>
+
+                                <div class="table-actions">
+
+                                    <a
+                                        href="edit_attendance.php?id=<?= (int)$record['id'] ?>"
+                                        class="btn"
+                                    >
+                                        Edit
+                                    </a>
+
+
+                                    <form
+                                        method="post"
+                                        action="delete_attendance.php"
+                                        style="display:inline;"
+                                        onsubmit="return confirm('Are you sure you want to delete this attendance record?');"
+                                    >
+
+                                        <input
+                                            type="hidden"
+                                            name="id"
+                                            value="<?= (int)$record['id'] ?>"
+                                        >
+
+                                        <?php if ($csrfToken): ?>
+
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= h($csrfToken) ?>"
+                                            >
+
+                                        <?php endif; ?>
+
+                                        <button
+                                            type="submit"
+                                            class="btn danger"
+                                        >
+                                            Delete
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                <?php endif; ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+
+    <!-- Pagination -->
+
+    <?php if ($totalPages > 1): ?>
+
+        <div class="pagination">
+
+            <?php if ($page > 1): ?>
+
+                <a
+                    href="<?= h(attendancePageUrl($page - 1)) ?>"
+                    class="btn"
+                >
+                    ← Previous
+                </a>
+
+            <?php endif; ?>
+
+
+            <span>
+                Page <?= $page ?> of <?= $totalPages ?>
+            </span>
+
+
+            <?php if ($page < $totalPages): ?>
+
+                <a
+                    href="<?= h(attendancePageUrl($page + 1)) ?>"
+                    class="btn"
+                >
+                    Next →
+                </a>
+
+            <?php endif; ?>
+
+        </div>
+
+    <?php endif; ?>
+
+</section>
+
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
