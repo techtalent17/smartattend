@@ -49,6 +49,83 @@ input,select{border-radius:8px}
 @media(max-width:950px){.topbar{height:auto;min-height:90px}.brand{font-size:26px}.brandmark{width:52px;height:52px}}
 @media(max-width:650px){.topbar{min-height:72px;padding:8px 13px}.brand{font-size:20px}.brandmark{width:42px;height:42px;font-size:23px}.wrap{width:calc(100% - 18px);margin:12px auto 25px}.auth{margin:10px auto}.authhero{min-height:200px}.authhero h1{font-size:27px}.authform{padding:25px 20px}.appgrid{gap:10px}.sidebar{min-height:0}.welcome{padding:12px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+/* Mobile layout fixes: tested breakpoints and overflow protection */
+html{width:100%;max-width:100%;overflow-x:hidden}
+body{width:100%;max-width:100%;overflow-x:hidden}
+.wrap,.maincol,.appgrid,.contentgrid,.panel,.auth,.authform,.authhero{min-width:0;max-width:100%}
+img,video,canvas,svg{max-width:100%}
+@media (max-width:768px){
+ .topbar{width:100%;min-height:64px;height:auto;padding:9px 12px;gap:8px;flex-wrap:wrap}
+ .brand{font-size:clamp(18px,5vw,24px);gap:8px;letter-spacing:-.5px}
+ .brandmark{width:40px;height:40px;min-width:40px;font-size:22px}
+ .topright{font-size:11px;gap:6px}
+ .wrap{width:calc(100% - 20px);margin:12px auto 24px}
+ .auth{display:flex;flex-direction:column;min-height:0;margin:10px auto}
+ .authhero{min-height:180px;padding:22px 20px;gap:12px}
+ .authhero h1{font-size:clamp(24px,7vw,31px);margin:8px 0}
+ .authhero p{font-size:13px;max-width:100%;margin:5px 0}
+ .heroart{display:none}
+ .authform{padding:22px 18px}
+ .authform h2{font-size:23px}
+ .authform .actions{display:grid;grid-template-columns:1fr 1fr}
+ .authform .actions button{min-width:0;width:100%;padding:11px 8px}
+ #profileSetup{padding:18px}
+ .appgrid{display:flex;flex-direction:column;gap:10px;width:100%}
+ .sidebar{width:100%;min-height:0;height:auto;position:static;padding:9px;border-radius:10px;overflow:hidden}
+ .sidebrand,.sidefoot{display:none}
+ .tabs{display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;margin:0;padding:0 0 2px;overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+ .tabs button{flex:0 0 auto;width:auto;white-space:nowrap;padding:10px 12px;font-size:12px}
+ .maincol{width:100%;min-width:0}
+ .welcome{width:100%;padding:11px 12px;gap:8px;align-items:center}
+ .welcome h1{font-size:20px;overflow-wrap:anywhere}
+ .welcome p{font-size:11px;overflow-wrap:anywhere}
+ .userchip{gap:6px;padding:5px 7px;font-size:11px;flex-shrink:0}
+ .userchip .avatar{width:30px;height:30px}
+ #logout{font-size:11px;padding:7px 8px!important}
+ .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+ .stat{padding:12px;min-width:0}
+ .stathead{font-size:10px;gap:5px}
+ .staticon{width:28px;height:28px;min-width:28px}
+ .stat strong{font-size:20px;overflow-wrap:anywhere}
+ .contentgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%}
+ .contentgrid>.panel,.panel{padding:14px;border-radius:10px}
+ .sectiontitle{gap:8px;flex-wrap:wrap}
+ .sectiontitle h2,.panel h2{font-size:15px}
+ .quickgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .quick{padding:11px 7px;min-width:0;overflow-wrap:anywhere}
+ .quick b{font-size:11px}
+ .quick small{font-size:10px}
+ .formgrid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .formgrid>div{min-width:0}
+ .formgrid button{width:100%}
+ .actions{gap:7px;flex-wrap:wrap}
+ .actions button{min-width:0;max-width:100%}
+ .camera-card{grid-template-columns:minmax(0,1fr)}
+ .camera-preview{min-height:140px}
+ .tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ table{min-width:520px}
+ #qrVideo{width:100%!important;height:auto;max-height:55vh;object-fit:cover}
+ #qrCode{max-width:100%;overflow:auto}
+}
+@media (max-width:420px){
+ .topright .statuslabel{display:none}
+ .topright{margin-left:auto}
+ .wrap{width:calc(100% - 14px)}
+ .welcome{align-items:flex-start}
+ .welcome h1{font-size:18px}
+ .userchip #role{max-width:68px;overflow:hidden;text-overflow:ellipsis}
+ .userchip .avatar{display:none}
+ .stats{gap:7px}
+ .stat{padding:10px}
+ .stat strong{font-size:18px}
+ .quickgrid{grid-template-columns:1fr 1fr}
+ .quick:last-child{grid-column:span 2}
+ .authform{padding:19px 14px}
+ .authform .actions{grid-template-columns:1fr}
+ .tabs button{font-size:11px;padding:9px 10px}
+}
+
 </style>
 </head>
 <body>
