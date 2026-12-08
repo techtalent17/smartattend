@@ -14,7 +14,7 @@ android {
         versionCode 1
         versionName '1.0.0'
 
-        def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://smartattend-preview.pages.dev/'
+        def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://example.invalid/'
         buildConfigField 'String', 'WEB_APP_URL', '"' + webAppUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
     }
 
