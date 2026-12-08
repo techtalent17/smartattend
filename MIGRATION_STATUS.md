@@ -1,51 +1,51 @@
-# Smart Attendance: Firebase + Cloudflare migration
+# Smart Attendance migration status
 
-Target branch: `preview/android-webview`  
-Protected destination: `main` (do not merge without explicit approval)
+Target branch: `main` (user explicitly requested work on main).
 
 ## Target architecture
 
-- Firebase Authentication: identity and sign-in; Cloudflare API verifies Firebase ID tokens.
-- Firebase Storage: private face-photo objects; no public student photo URLs.
-- Cloudflare Workers: API edge runtime.
-- Cloudflare D1: relational user, attendance, and audit data.
-- Cloudflare Pages: static web client after PHP pages are migrated to a browser application.
-- Face verification: separate Python runtime (Cloud Run or another secured container host). Workers/Pages do not execute Flask or arbitrary Python packages.
-- Android: WebView points to the same deployed preview web client; GitHub Actions builds the APK.
+- Firebase Authentication: identity and sign-in; Worker verifies Firebase ID tokens.
+- Cloudflare Workers: API runtime.
+- Cloudflare D1: relational student, attendance, and audit data.
+- Object/face-photo storage: deferred; no R2 binding is enabled in this card-free phase.
+- Browser frontend: PHP pages will be migrated incrementally after API contracts stabilize.
+- Face verification: not available in Workers by itself; requires a separately hosted and secured inference service or a redesigned on-device flow.
+- Android: WebView URL will be updated only after a working migrated frontend is deployed.
 
-## Work completed in this branch
+## Completed in this phase
 
-- Added initial Worker API scaffold with Firebase ID-token verification.
-- Added initial D1 schema for users, attendance, and audit events.
-- Added private-by-default Firebase Storage rules example.
-- Added placeholder Firebase web configuration (no credentials).
-- This is a migration foundation, not a completed replacement of the existing PHP application.
+- Existing Firebase ID-token verification retained and hardened.
+- Added authenticated profile resolution by Firebase UID or verified email.
+- Added admin-only student listing and student-profile creation endpoints.
+- Added attendance listing for a student's own records or admin queries.
+- Added admin attendance recording against the selected student (not the admin account).
+- Added audit events for student creation and attendance recording.
+- Corrected Wrangler D1 migration scripts to use the configured `smartattend-db` database name.
+- Added API and deployment notes in `cloudflare/README.md`.
 
-## Required deployment configuration
+## Not completed
 
-1. Create a Firebase project and enable Email/Password (or the chosen sign-in provider).
-2. Create a Cloudflare D1 database and replace the placeholder database ID in `cloudflare/wrangler.toml`.
-3. Set Worker secret/variable `FIREBASE_PROJECT_ID` to the real Firebase project ID.
-4. Apply D1 migration with Wrangler.
-5. Deploy the Worker and test `/health` and authenticated `/api/me`.
-6. Configure Firebase Storage rules and test authenticated uploads.
-7. Migrate each PHP page and workflow to the new client/API before routing the live preview to it.
-8. Deploy a secured Python face-verification service and integrate challenge/verification/consume endpoints.
-9. Set the final HTTPS preview URL as the GitHub Actions repository variable `WEB_APP_URL`, then run the Android workflow.
+- PHP frontend migration and UI.
+- Student edit/deactivate, admin management, reports, export, and full QR workflow.
+- Face verification / liveness service and secure single-use token flow.
+- Image storage integration.
+- Android WebView URL update and final APK validation.
+- Automated Worker/D1 integration tests.
 
-## Security blockers before public preview
+## Deployment blockers / safety
 
-- The current repository contains student face images and SQL dumps. Remove them from the preview branch immediately and clean Git history before considering the repository safe to publish. Deleting current files alone does not erase previous commits.
-- Rotate any passwords, API credentials, or personal data exposed in repository history.
-- Use synthetic preview users only. Never import real student data into a public demo.
-- The current PHP scanner uses localhost Flask URLs and a PHP attendance endpoint; those are not compatible with a hosted static preview.
-- The existing Android workflow still requires `WEB_APP_URL`; it must only be set after the migrated client is deployed.
+- Confirm the D1 database ID in `cloudflare/wrangler.toml` is the intended database in the linked Cloudflare account before applying remote migrations.
+- Set `FIREBASE_PROJECT_ID` in Worker configuration and restrict `ALLOWED_ORIGIN` to the final frontend origin before browser release.
+- Bootstrap the first admin manually in D1 after confirming their Firebase UID and verified email. Never expose public admin self-registration.
+- Use synthetic preview users only. Do not commit real student records, face images, tokens, passwords, or service-account files.
+- Existing PHP scanner references localhost Flask endpoints; it is not compatible with a hosted Worker until the face flow is redesigned and deployed.
+- Existing PHP application remains unchanged and must not be considered replaced by this API scaffold.
 
 ## Current status
 
-Backend migration: scaffold started; endpoint and schema tests pending.  
-Frontend migration: not started.  
-Face verification migration: not started.  
-Cloudflare deployment: not configured.  
-Firebase project binding: not configured.  
-Android APK: not built; requires the final deployed preview URL.
+Worker API: first student/attendance endpoints implemented; deployment and live tests pending.  
+D1 schema: initial migration exists; remote apply must be verified.  
+Frontend: not migrated.  
+Face verification: not migrated.  
+R2: deferred to preserve card-free setup.  
+Android: not ready; requires deployed frontend URL.
