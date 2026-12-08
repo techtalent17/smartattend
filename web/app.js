@@ -15,9 +15,35 @@ $("registerForm").onsubmit=async e=>{e.preventDefault();try{const c=await create
 $("logout").onclick=()=>signOut(auth);
 onAuthStateChanged(auth,async u=>{profile=null;if(!u){$("topUser").textContent="";show("authView");return;} $("topUser").textContent=u.email||"";try{await reload(u);if(!u.emailVerified){show("authView");note("authNotice","Verify your email, then sign in again.","error");$("authNotice").classList.remove("hidden");return;}let me;try{me=await api("/api/me");}catch(x){if(x.message==="PROFILE_NOT_FOUND"){show("profileSetup");return;}throw x;}profile=me.profile;render();await loadAttendance();}catch(x){show("authView");note("authNotice",x.message,"error");$("authNotice").classList.remove("hidden");}});
 $("profileForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/register",{method:"POST",body:JSON.stringify({student_id:$("profileId").value.trim(),first_name:$("profileFirst").value.trim(),last_name:$("profileLast").value.trim()})});const me=await api("/api/me");profile=me.profile;render();await loadAttendance();}catch(x){global(x.message,"error");}};
-function render(){show("appView");$("welcome").textContent="Hello, "+profile.first_name;$("identity").textContent=profile.student_id+" · "+profile.email;$("role").textContent=profile.role;$("studentsTab").classList.toggle("hidden",profile.role!=="admin");$("overviewNotice").textContent=profile.role==="admin"?"Administrator access enabled.":"Your attendance records are shown below.";}
+function render(){show("appView");if(profile.role==="admin")$("adminQrPanel").classList.remove("hidden");$("welcome").textContent="Hello, "+profile.first_name;$("identity").textContent=profile.student_id+" · "+profile.email;$("role").textContent=profile.role;$("studentsTab").classList.toggle("hidden",profile.role!=="admin");$("overviewNotice").textContent=profile.role==="admin"?"Administrator access enabled.":"Your attendance records are shown below.";}
 async function loadAttendance(){const d=await api("/api/attendance");const a=d.attendance||[];$("todayStatus").textContent=(a.find(x=>x.attendance_date===today)||{}).status||"No record";$("attendanceRows").innerHTML=a.length?a.map(x=>"<tr><td>"+esc(x.attendance_date)+"</td><td>"+esc(x.student_id)+" · "+esc(x.first_name)+" "+esc(x.last_name)+"</td><td>"+esc(x.status)+"</td><td>"+esc(x.source)+"</td></tr>").join(""):'<tr><td colspan="4">No attendance records.</td></tr>';if(profile.role==="admin")await loadStudents();}
 async function loadStudents(){const d=await api("/api/students");$("studentRows").innerHTML=(d.students||[]).map(s=>"<tr><td>"+esc(s.student_id)+"</td><td>"+esc(s.first_name)+" "+esc(s.last_name)+"</td><td>"+esc(s.email)+"</td><td>"+(s.active?"Active":"Inactive")+"</td></tr>").join("");}
 $("studentForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/students",{method:"POST",body:JSON.stringify({student_id:$("newStudentId").value,first_name:$("newStudentFirst").value,last_name:$("newStudentLast").value,email:$("newStudentEmail").value})});e.target.reset();await loadStudents();global("Student added.","success");}catch(x){global(x.message,"error");}};
 $("markForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/attendance",{method:"POST",body:JSON.stringify({student_id:$("markStudentId").value,date:$("markDate").value,status:$("markStatus").value})});await loadAttendance();global("Attendance saved.","success");}catch(x){global(x.message,"error");}};
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));["overview","attendance","students"].forEach(t=>$(t==="students"?"studentsTabPanel":t+"Tab").classList.toggle("hidden",t!==b.dataset.tab));});
+
+let qrStream=null, qrScanActive=false;
+function scanNote(message,type=""){note("scanNotice",message,type);$("scanNotice").classList.remove("hidden");}
+function stopQrCamera(){qrScanActive=false;if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null;}$("qrVideo").classList.add("hidden");$("stopScan").classList.add("hidden");}
+$("startScan").onclick=async()=>{
+  try{
+    if(!("BarcodeDetector" in window))throw Error("This browser does not support QR scanning. Please use Chrome on Android or enter a QR scan from a supported device.");
+    const detector=new BarcodeDetector({formats:["qr_code"]});
+    qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    $("qrVideo").srcObject=qrStream;$("qrVideo").classList.remove("hidden");$("stopScan").classList.remove("hidden");await $("qrVideo").play();qrScanActive=true;
+    const scan=async()=>{if(!qrScanActive)return;try{const codes=await detector.detect($("qrVideo"));if(codes.length){const raw=codes[0].rawValue;let token=raw;try{const parsed=new URL(raw);token=parsed.searchParams.get("token")||raw;}catch{}if(!/^[a-f0-9]{64}$/.test(token))throw Error("QR code is not valid for Smart Attendance");stopQrCamera();const result=await api("/api/attendance/qr",{method:"POST",body:JSON.stringify({token})});scanNote(result.message+" · "+result.date,result.recorded?"success":"");await loadAttendance();return;}}catch(e){if(e.message!=="QR_EXPIRED_OR_INVALID")scanNote(e.message,"error");}if(qrScanActive)requestAnimationFrame(scan);};
+    scan();
+  }catch(e){stopQrCamera();scanNote(e.message||"Could not open camera","error");}
+};
+$("stopScan").onclick=stopQrCamera;
+if(profile?.role==="admin")$("adminQrPanel").classList.remove("hidden");
+$("createQr").onclick=async()=>{
+  try{
+    const date=$("qrDate").value||today;
+    const d=await api("/api/qr-sessions",{method:"POST",body:JSON.stringify({date})});
+    $("qrCode").innerHTML="";
+    if(!window.QRCode)throw Error("QR generator did not load. Refresh the page and try again.");
+    new QRCode($("qrCode"),{text:d.session.token,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
+    note("qrExpiry","This QR expires in 10 minutes. Date: "+d.session.date,"success");$("qrExpiry").classList.remove("hidden");
+  }catch(e){global(e.message,"error");}
+};
