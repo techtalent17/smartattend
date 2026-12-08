@@ -2,6 +2,13 @@ name: Deploy Smart Attendance Web + API to Cloudflare Workers
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'cloudflare/**'
+      - 'web/**'
+      - '.github/workflows/deploy-cloudflare.yml'
 
 permissions:
   contents: read
