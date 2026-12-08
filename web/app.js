@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebas
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, signOut, reload } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { firebaseConfig } from "/firebase-config.js";
 const auth=getAuth(initializeApp(firebaseConfig)), $=id=>document.getElementById(id);
-let profile=null; const today=new Date().toISOString().slice(0,10); $("todayDate").textContent=today; $("markDate").value=today;
+let profile=null; const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10); $("todayDate").textContent=today; $("markDate").value=today;
 function note(id,msg,type=""){const e=$(id);e.textContent=msg;e.className="notice "+type;}
 function global(msg,type=""){note("globalNotice",msg,type);$("globalNotice").classList.remove("hidden");}
 function show(id){["authView","profileSetup","appView"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
