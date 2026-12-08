@@ -126,6 +126,20 @@ img,video,canvas,svg{max-width:100%}
  .tabs button{font-size:11px;padding:9px 10px}
 }
 
+
+/* Mobile navigation: fit all tabs without horizontal scrolling */
+@media(max-width:768px){
+ .tabs{display:flex;flex-direction:row;flex-wrap:nowrap;gap:4px;overflow:visible;padding:0;width:100%}
+ .tabs button{flex:1 1 0;min-width:0;width:0;white-space:normal;text-align:center;padding:10px 3px;font-size:11px;line-height:1.25;color:#e7efff;background:transparent;overflow-wrap:anywhere}
+ .tabs button.active{color:#fff;background:linear-gradient(90deg,#1769e9,#0e4fb9)}
+ .tabs button:not(.active){color:#e7efff;background:#123d7e}
+ .tabs button:hover{color:#fff}
+}
+@media(max-width:390px){
+ .tabs{gap:3px}
+ .tabs button{font-size:10px;padding:9px 2px}
+}
+
 </style>
 </head>
 <body>
