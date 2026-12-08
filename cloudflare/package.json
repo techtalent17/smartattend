@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:apply:local": "wrangler d1 migrations apply smartattend-preview --local",
-    "db:apply:remote": "wrangler d1 migrations apply smartattend-preview --remote"
+    "db:apply:local": "wrangler d1 migrations apply smartattend-db --local",
+    "db:apply:remote": "wrangler d1 migrations apply smartattend-db --remote"
   },
   "dependencies": {
     "jose": "^5.9.6"
