@@ -220,6 +220,28 @@ export default {
       }
 
 
+      if (url.pathname === "/api/student-password" && request.method === "POST") {
+        const { identity, profile } = await requireProfile(request, env);
+        if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
+        const body = await request.json();
+        const studentId = String(body.student_id || "").trim().toUpperCase();
+        const password = String(body.password || "");
+        if (!/^[A-Z0-9_-]{3,30}$/.test(studentId) || password.length < 8 || password.length > 128) {
+          return json({ ok: false, error: "INVALID_STUDENT_PASSWORD" }, 400, headers);
+        }
+        const student = await env.DB.prepare("SELECT id FROM users WHERE student_id=? AND role='user' LIMIT 1").bind(studentId).first();
+        if (!student) return json({ ok: false, error: "STUDENT_NOT_FOUND" }, 404, headers);
+        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+        const salt = [...saltBytes].map(x => x.toString(16).padStart(2, "0")).join("");
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: saltBytes, iterations: 120000, hash: "SHA-256" }, key, 256);
+        const passwordHash = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
+        await env.DB.prepare("UPDATE users SET password_salt=?, password_hash=? WHERE id=?").bind(salt, passwordHash, student.id).run();
+        await env.DB.prepare("DELETE FROM student_sessions WHERE user_id=?").bind(student.id).run();
+        await audit(env, identity.uid, "student.password_reset", "user", student.id, { student_id: studentId });
+        return json({ ok: true }, 200, headers);
+      }
+
       if (url.pathname === "/api/qr-sessions" && request.method === "POST") {
         const { identity, profile } = await requireProfile(request, env);
         if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
