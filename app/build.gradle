@@ -7,10 +7,10 @@ android {
     defaultConfig {
         applicationId 'com.techtalent17.smartattend'
         minSdk 23
-        targetSdk 35
+        targetSdk 34
         versionCode 1
         versionName '1.0.0'
-        // Set WEB_APP_URL in GitHub Actions variables or pass -PWEB_APP_URL=...
+        // Set WEB_APP_URL in GitHub Actions repository variables.
         def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://YOUR-PHP-HOST/smartattend/'
         buildConfigField 'String', 'WEB_APP_URL', '"' + webAppUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
     }
