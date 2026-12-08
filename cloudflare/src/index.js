@@ -1,17 +1,38 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+const baseHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Cache-Control": "no-store"
 };
 
-function json(data, status = 200) {
+function headersFor(request, env) {
+  const origin = request.headers.get("Origin");
+  const allowed = env.ALLOWED_ORIGIN || "*";
+  return {
+    ...baseHeaders,
+    "Access-Control-Allow-Origin": allowed === "*" ? "*" : (origin === allowed ? allowed : "null"),
+    "Vary": "Origin"
+  };
+}
+
+function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+    headers: { ...headers, "Content-Type": "application/json; charset=utf-8" }
   });
+}
+
+function fail(error, headers) {
+  const known = {
+    AUTH_REQUIRED: 401,
+    FIREBASE_NOT_CONFIGURED: 503,
+    INVALID_FIREBASE_TOKEN: 401,
+    PROFILE_NOT_FOUND: 403,
+    PROFILE_NOT_ACTIVE: 403,
+    ADMIN_REQUIRED: 403
+  };
+  return json({ ok: false, error }, known[error] || 400, headers);
 }
 
 async function requireFirebaseUser(request, env) {
@@ -23,57 +44,158 @@ async function requireFirebaseUser(request, env) {
   if (!projectId || projectId.startsWith("REPLACE_")) throw new Error("FIREBASE_NOT_CONFIGURED");
 
   const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
-  const { payload } = await jwtVerify(token, jwks, {
-    issuer: `https://securetoken.google.com/${projectId}`,
-    audience: projectId
-  });
-  if (!payload.sub || !payload.email) throw new Error("INVALID_FIREBASE_TOKEN");
-  return payload;
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, jwks, {
+      issuer: `https://securetoken.google.com/${projectId}`,
+      audience: projectId
+    }));
+  } catch {
+    throw new Error("INVALID_FIREBASE_TOKEN");
+  }
+  if (!payload.sub || !payload.email || payload.email_verified !== true) throw new Error("INVALID_FIREBASE_TOKEN");
+  return { uid: String(payload.sub), email: String(payload.email).toLowerCase() };
+}
+
+async function requireProfile(request, env) {
+  const identity = await requireFirebaseUser(request, env);
+  const profile = await env.DB.prepare(
+    "SELECT id, student_id, first_name, last_name, email, role, active FROM users WHERE id = ? OR lower(email) = ? LIMIT 1"
+  ).bind(identity.uid, identity.email).first();
+  if (!profile) throw new Error("PROFILE_NOT_FOUND");
+  if (!profile.active) throw new Error("PROFILE_NOT_ACTIVE");
+  return { identity, profile };
+}
+
+function isAdmin(profile) {
+  return profile.role === "admin";
+}
+
+function validDate(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+async function audit(env, actorUid, action, targetType, targetId, metadata = {}) {
+  await env.DB.prepare(
+    "INSERT INTO audit_logs (id, actor_uid, action, target_type, target_id, metadata_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), actorUid, action, targetType, targetId, JSON.stringify(metadata)).run();
 }
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+    const headers = headersFor(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     const url = new URL(request.url);
 
-    if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "smartattend-api", database: Boolean(env.DB), firebaseProjectConfigured: Boolean(env.FIREBASE_PROJECT_ID && !env.FIREBASE_PROJECT_ID.startsWith("REPLACE_")) });
-    }
-
-    if (url.pathname === "/api/me" && request.method === "GET") {
-      try {
-        const identity = await requireFirebaseUser(request, env);
-        const user = await env.DB.prepare("SELECT id, student_id, first_name, last_name, email, role, active FROM users WHERE id = ? LIMIT 1").bind(identity.sub).first();
-        return json({ ok: true, identity: { uid: identity.sub, email: identity.email }, profile: user || null });
-      } catch (error) {
-        const status = error.message === "AUTH_REQUIRED" ? 401 : 403;
-        return json({ ok: false, error: error.message || "AUTH_FAILED" }, status);
+    try {
+      if (url.pathname === "/health" && request.method === "GET") {
+        return json({
+          ok: true,
+          service: "smartattend-api",
+          database: Boolean(env.DB),
+          firebaseProjectConfigured: Boolean(env.FIREBASE_PROJECT_ID)
+        }, 200, headers);
       }
-    }
 
-    if (url.pathname === "/api/attendance" && request.method === "POST") {
-      try {
-        const identity = await requireFirebaseUser(request, env);
-        const profile = await env.DB.prepare("SELECT id, active, role FROM users WHERE id = ? LIMIT 1").bind(identity.sub).first();
-        if (!profile || !profile.active) return json({ ok: false, error: "PROFILE_NOT_ACTIVE" }, 403);
-        if (profile.role !== "admin") return json({ ok: false, error: "ADMIN_REQUIRED" }, 403);
+      if (!url.pathname.startsWith("/api/")) return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
+      if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503, headers);
+
+      if (url.pathname === "/api/me" && request.method === "GET") {
+        const { identity, profile } = await requireProfile(request, env);
+        return json({ ok: true, identity, profile }, 200, headers);
+      }
+
+      if (url.pathname === "/api/students" && request.method === "GET") {
+        const { identity, profile } = await requireProfile(request, env);
+        if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
+
+        const search = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 50, 1), 100);
+        const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
+        const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+        const result = await env.DB.prepare(
+          "SELECT id, student_id, first_name, last_name, email, role, active, created_at FROM users WHERE (? = '' OR student_id LIKE ? ESCAPE '\\\\' OR first_name LIKE ? ESCAPE '\\\\' OR last_name LIKE ? ESCAPE '\\\\' OR email LIKE ? ESCAPE '\\\\') ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        ).bind(search, pattern, pattern, pattern, pattern, limit, offset).all();
+        return json({ ok: true, students: result.results || [], limit, offset }, 200, headers);
+      }
+
+      if (url.pathname === "/api/students" && request.method === "POST") {
+        const { identity, profile } = await requireProfile(request, env);
+        if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
         const body = await request.json();
+        const studentId = String(body.student_id || "").trim().toUpperCase();
+        const firstName = String(body.first_name || "").trim();
+        const lastName = String(body.last_name || "").trim();
+        const email = String(body.email || "").trim().toLowerCase();
+        if (!/^[A-Z0-9_-]{3,30}$/.test(studentId) || !firstName || firstName.length > 80 ||
+            !lastName || lastName.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return json({ ok: false, error: "INVALID_STUDENT_INPUT" }, 400, headers);
+        }
+        const id = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO users (id, student_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, 'user', 1)"
+        ).bind(id, studentId, firstName, lastName, email).run();
+        await audit(env, identity.uid, "student.created", "user", id, { student_id: studentId });
+        return json({ ok: true, student: { id, student_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
+      }
+
+      if (url.pathname === "/api/attendance" && request.method === "GET") {
+        const { identity, profile } = await requireProfile(request, env);
+        const date = url.searchParams.get("date") || "";
+        const from = url.searchParams.get("from") || "";
+        const to = url.searchParams.get("to") || "";
+        const studentId = url.searchParams.get("student_id") || "";
+        if ((date && !validDate(date)) || (from && !validDate(from)) || (to && !validDate(to))) {
+          return json({ ok: false, error: "INVALID_DATE_FILTER" }, 400, headers);
+        }
+        let sql = "SELECT a.id, u.student_id, u.first_name, u.last_name, u.email, a.attendance_date, a.status, a.source, a.created_at FROM attendance a JOIN users u ON u.id = a.user_id WHERE 1 = 1";
+        const values = [];
+        if (!isAdmin(profile)) {
+          sql += " AND a.user_id = ?";
+          values.push(profile.id);
+        } else if (studentId) {
+          sql += " AND u.student_id = ?";
+          values.push(studentId);
+        }
+        if (date) { sql += " AND a.attendance_date = ?"; values.push(date); }
+        if (from) { sql += " AND a.attendance_date >= ?"; values.push(from); }
+        if (to) { sql += " AND a.attendance_date <= ?"; values.push(to); }
+        sql += " ORDER BY a.attendance_date DESC, u.student_id ASC LIMIT 500";
+        const result = await env.DB.prepare(sql).bind(...values).all();
+        return json({ ok: true, attendance: result.results || [] }, 200, headers);
+      }
+
+      if (url.pathname === "/api/attendance" && request.method === "POST") {
+        const { identity, profile } = await requireProfile(request, env);
+        if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
+        const body = await request.json();
+        const studentId = String(body.student_id || "").trim().toUpperCase();
         const date = String(body.date || "");
         const status = String(body.status || "Present");
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !["Present", "Absent", "Late"].includes(status)) {
-          return json({ ok: false, error: "INVALID_ATTENDANCE_INPUT" }, 400);
+        if (!/^[A-Z0-9_-]{3,30}$/.test(studentId) || !validDate(date) ||
+            !["Present", "Absent", "Late"].includes(status)) {
+          return json({ ok: false, error: "INVALID_ATTENDANCE_INPUT" }, 400, headers);
         }
+        const student = await env.DB.prepare(
+          "SELECT id FROM users WHERE student_id = ? AND active = 1 LIMIT 1"
+        ).bind(studentId).first();
+        if (!student) return json({ ok: false, error: "STUDENT_NOT_FOUND" }, 404, headers);
         const id = crypto.randomUUID();
         const result = await env.DB.prepare(
           "INSERT OR IGNORE INTO attendance (id, user_id, attendance_date, status, source) VALUES (?, ?, ?, ?, 'admin_api')"
-        ).bind(id, identity.sub, date, status).run();
-        return json({ ok: true, recorded: result.meta.changes === 1, date, status }, result.meta.changes === 1 ? 201 : 200);
-      } catch (error) {
-        const status = error.message === "AUTH_REQUIRED" ? 401 : 400;
-        return json({ ok: false, error: error.message || "REQUEST_FAILED" }, status);
+        ).bind(id, student.id, date, status).run();
+        if (result.meta.changes === 1) {
+          await audit(env, identity.uid, "attendance.recorded", "attendance", id, { student_id: studentId, date, status });
+        }
+        return json({ ok: true, recorded: result.meta.changes === 1, student_id: studentId, date, status }, result.meta.changes === 1 ? 201 : 200, headers);
       }
-    }
 
-    return json({ ok: false, error: "NOT_FOUND" }, 404);
+      return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
+    } catch (error) {
+      const message = ["AUTH_REQUIRED", "FIREBASE_NOT_CONFIGURED", "INVALID_FIREBASE_TOKEN",
+        "PROFILE_NOT_FOUND", "PROFILE_NOT_ACTIVE", "ADMIN_REQUIRED"].includes(error.message)
+        ? error.message : "REQUEST_FAILED";
+      return fail(message, headers);
+    }
   }
 };
