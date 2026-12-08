@@ -122,11 +122,12 @@ export default {
           "SELECT id FROM users WHERE student_id = ? OR user_id = ? LIMIT 1"
         ).bind(studentId, studentId).first();
         if (duplicate) return json({ ok: false, error: "STUDENT_ID_ALREADY_EXISTS" }, 409, headers);
+        const role = env.ADMIN_EMAIL && identity.email === String(env.ADMIN_EMAIL).trim().toLowerCase() ? "admin" : "user";
         await env.DB.prepare(
-          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, ?, 'user', 1)"
-        ).bind(identity.uid, studentId, studentId, firstName, lastName, identity.email).run();
-        await audit(env, identity.uid, "profile.registered", "user", identity.uid, { student_id: studentId });
-        return json({ ok: true, profile: { id: identity.uid, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email: identity.email, role: "user", active: 1 } }, 201, headers);
+          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, ?, ?, 1)"
+        ).bind(identity.uid, studentId, studentId, firstName, lastName, identity.email, role).run();
+        await audit(env, identity.uid, role === "admin" ? "admin.bootstrap_registered" : "profile.registered", "user", identity.uid, { student_id: studentId, role });
+        return json({ ok: true, profile: { id: identity.uid, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email: identity.email, role, active: 1 } }, 201, headers);
       }
 
       if (url.pathname === "/api/me" && request.method === "GET") {
