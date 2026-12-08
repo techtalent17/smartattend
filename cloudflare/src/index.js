@@ -114,8 +114,8 @@ export default {
         const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
         const pattern = `%${search}%`;
         const result = await env.DB.prepare(
-          "SELECT id, student_id, first_name, last_name, email, role, active, created_at FROM users WHERE (? = '' OR student_id LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR email LIKE ?) ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        ).bind(search, pattern, pattern, pattern, pattern, limit, offset).all();
+          "SELECT id, student_id, user_id, first_name, last_name, email, role, active, face_photo_path, created_at FROM users WHERE (? = '' OR student_id LIKE ? OR user_id LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR email LIKE ?) ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        ).bind(search, pattern, pattern, pattern, pattern, pattern, limit, offset).all();
         return json({ ok: true, students: result.results || [], limit, offset }, 200, headers);
       }
 
@@ -133,10 +133,10 @@ export default {
         }
         const id = crypto.randomUUID();
         await env.DB.prepare(
-          "INSERT INTO users (id, student_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, 'user', 1)"
-        ).bind(id, studentId, firstName, lastName, email).run();
+          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, ?, 'user', 1)"
+        ).bind(id, studentId, studentId, firstName, lastName, email).run();
         await audit(env, identity.uid, "student.created", "user", id, { student_id: studentId });
-        return json({ ok: true, student: { id, student_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
+        return json({ ok: true, student: { id, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
       }
 
       if (url.pathname === "/api/attendance" && request.method === "GET") {
