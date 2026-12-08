@@ -10,7 +10,7 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0.0'
-        // Set WEB_APP_URL in GitHub Actions repository variables.
+        // Set WEB_APP_URL in GitHub Actions repository variables. Required for a successful APK build.
         def webAppUrl = project.findProperty('WEB_APP_URL') ?: 'https://YOUR-PHP-HOST/smartattend/'
         buildConfigField 'String', 'WEB_APP_URL', '"' + webAppUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
     }
