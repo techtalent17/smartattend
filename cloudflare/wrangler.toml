@@ -16,3 +16,4 @@ run_worker_first = ["/api/*"]
 
 [vars]
 FIREBASE_PROJECT_ID = "smart-attendance-903ed"
+ADMIN_EMAIL = "mainul.ru.ac.bd@gmail.com"
