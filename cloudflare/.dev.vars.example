@@ -1,0 +1,2 @@
+FIREBASE_PROJECT_ID=your-firebase-project-id
+# Set private service secrets with: npx wrangler secret put FACE_SERVICE_TOKEN
