@@ -1,37 +1,10 @@
-name: Deploy Smart Attendance Preview
+name: Cloudflare Pages deployment (disabled)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - preview/android-webview
-    paths:
-      - 'web/**'
-      - '.github/workflows/deploy-pages.yml'
-
-permissions:
-  contents: read
 
 jobs:
-  deploy:
+  disabled:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install Wrangler
-        run: npm install --global wrangler@4
-      - name: Create Pages project if needed
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npx wrangler pages project create smartattend-preview --production-branch preview/android-webview || true
-      - name: Deploy preview site
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler pages deploy web --project-name smartattend-preview --branch preview
+      - run: echo "Cloudflare Pages deployment is disabled. Use deploy-cloud-run.yml instead."
