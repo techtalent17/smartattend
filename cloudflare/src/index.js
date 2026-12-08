@@ -26,6 +26,7 @@ function json(data, status = 200, headers = {}) {
 function fail(error, headers) {
   const known = {
     AUTH_REQUIRED: 401,
+    INVALID_STUDENT_SESSION: 401,
     FIREBASE_NOT_CONFIGURED: 503,
     INVALID_FIREBASE_TOKEN: 401,
     PROFILE_NOT_FOUND: 403,
@@ -59,6 +60,15 @@ async function requireFirebaseUser(request, env) {
 }
 
 async function requireProfile(request, env) {
+  const authHeader = request.headers.get("Authorization") || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (/^[a-f0-9]{64}$/.test(bearer)) {
+    const hash = await sha256Hex(bearer);
+    const row = await env.DB.prepare("SELECT u.id, u.student_id, u.first_name, u.last_name, u.email, u.role, u.active FROM student_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now') LIMIT 1").bind(hash).first();
+    if (!row) throw new Error("INVALID_STUDENT_SESSION");
+    if (!row.active) throw new Error("PROFILE_NOT_ACTIVE");
+    return { identity: { uid: row.id, email: row.email }, profile: row };
+  }
   const identity = await requireFirebaseUser(request, env);
   const profile = await env.DB.prepare(
     "SELECT id, student_id, first_name, last_name, email, role, active FROM users WHERE id = ? OR lower(email) = ? LIMIT 1"
@@ -116,6 +126,25 @@ export default {
 
       if (!url.pathname.startsWith("/api/")) return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
       if (!env.DB) return json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503, headers);
+
+      if (url.pathname === "/api/student-login" && request.method === "POST") {
+        const body = await request.json();
+        const studentId = String(body.student_id || "").trim().toUpperCase();
+        const password = String(body.password || "");
+        if (!/^[A-Z0-9_-]{3,30}$/.test(studentId) || password.length < 8 || password.length > 128) {
+          return json({ ok: false, error: "INVALID_LOGIN" }, 400, headers);
+        }
+        const student = await env.DB.prepare("SELECT id, student_id, first_name, last_name, email, role, active, password_salt, password_hash FROM users WHERE student_id=? LIMIT 1").bind(studentId).first();
+        if (!student || !student.active || !student.password_salt || !student.password_hash) return json({ ok: false, error: "INVALID_CREDENTIALS" }, 401, headers);
+        const salt = Uint8Array.from(student.password_salt.match(/../g), x => parseInt(x, 16));
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 120000, hash: "SHA-256" }, key, 256);
+        const actual = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
+        if (actual !== student.password_hash) return json({ ok: false, error: "INVALID_CREDENTIALS" }, 401, headers);
+        const token = randomToken();
+        await env.DB.prepare("INSERT INTO student_sessions (id,user_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+7 days'))").bind(crypto.randomUUID(), student.id, await sha256Hex(token)).run();
+        return json({ ok: true, token, profile: { id: student.id, student_id: student.student_id, first_name: student.first_name, last_name: student.last_name, email: student.email, role: student.role } }, 200, headers);
+      }
 
       if (url.pathname === "/api/register" && request.method === "POST") {
         const identity = await requireFirebaseUser(request, env);
@@ -175,10 +204,17 @@ export default {
             !lastName || lastName.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return json({ ok: false, error: "INVALID_STUDENT_INPUT" }, 400, headers);
         }
+        const password = String(body.password || "");
+        if (password.length < 8 || password.length > 128) return json({ ok: false, error: "INVALID_STUDENT_PASSWORD" }, 400, headers);
         const id = crypto.randomUUID();
+        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+        const salt = [...saltBytes].map(x => x.toString(16).padStart(2, "0")).join("");
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: saltBytes, iterations: 120000, hash: "SHA-256" }, key, 256);
+        const passwordHash = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
         await env.DB.prepare(
-          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active) VALUES (?, ?, ?, ?, ?, ?, 'user', 1)"
-        ).bind(id, studentId, studentId, firstName, lastName, email).run();
+          "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active, password_salt, password_hash) VALUES (?, ?, ?, ?, ?, ?, 'user', 1, ?, ?)"
+        ).bind(id, studentId, studentId, firstName, lastName, email, salt, passwordHash).run();
         await audit(env, identity.uid, "student.created", "user", id, { student_id: studentId });
         return json({ ok: true, student: { id, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
       }
@@ -277,7 +313,7 @@ export default {
       return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
     } catch (error) {
       const message = ["AUTH_REQUIRED", "FIREBASE_NOT_CONFIGURED", "INVALID_FIREBASE_TOKEN",
-        "PROFILE_NOT_FOUND", "PROFILE_ALREADY_EXISTS", "PROFILE_NOT_ACTIVE", "ADMIN_REQUIRED"].includes(error.message)
+        "PROFILE_NOT_FOUND", "PROFILE_ALREADY_EXISTS", "PROFILE_NOT_ACTIVE", "ADMIN_REQUIRED", "INVALID_STUDENT_SESSION"].includes(error.message)
         ? error.message : "REQUEST_FAILED";
       return fail(message, headers);
     }
