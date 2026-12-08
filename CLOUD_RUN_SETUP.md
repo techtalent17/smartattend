@@ -11,17 +11,16 @@ Use the Firebase project `smart-attendance-903ed` only if that is the intended b
 2. Create a Cloud SQL **MySQL** instance in `asia-south1`, create a database and a dedicated DB user.
 3. Import the existing `database.sql` schema and approved data into that database. Do not import real student face images into a public preview.
 4. Create Secret Manager secret `SMARTATTEND_DB_PASS` containing the MySQL user's password.
-5. Create a service account for GitHub Actions with permissions to build images, deploy Cloud Run, use the service account, access the Cloud SQL instance, and access the DB password secret. Grant the Cloud Run runtime service account Cloud SQL Client and Secret Manager Secret Accessor.
+5. Create a GitHub Actions service account with permissions to build images, create/use Artifact Registry repositories, deploy Cloud Run, and act as the Cloud Run runtime service account. Grant the Cloud Run runtime service account Cloud SQL Client and Secret Manager Secret Accessor.
 6. Add these GitHub repository Actions secrets on branch `preview/android-webview`:
    - `GCP_PROJECT_ID`: Google Cloud project ID
    - `GCP_SA_KEY`: service-account JSON key
    - `CLOUD_SQL_CONNECTION_NAME`: `project-id:asia-south1:instance-name`
    - `DB_NAME`: MySQL database name
    - `DB_USER`: dedicated MySQL username
-   - `DB_PASS`: not needed as a GitHub secret; create Secret Manager secret `SMARTATTEND_DB_PASS` and grant access
 7. Ensure the Cloud Run runtime service account can connect to Cloud SQL and access `SMARTATTEND_DB_PASS`.
 
-The deploy workflow currently expects `DB_PASS` as a GitHub secret only as a setup check; the actual password is read from Secret Manager. Remove that check if you prefer to keep the password exclusively in Secret Manager.
+The actual database password is read only from Secret Manager; it is not required as a GitHub Actions secret.
 
 ## Important application limitations
 
