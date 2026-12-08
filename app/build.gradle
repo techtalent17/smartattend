@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.techtalent17.smartattend'
+    namespace 'com.smartattendance'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.techtalent17.smartattend'
+        applicationId 'com.smartattendance'
         minSdk 23
         targetSdk 34
         versionCode 1
