@@ -214,7 +214,7 @@ export default {
         const passwordHash = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
         await env.DB.prepare(
           "INSERT INTO users (id, student_id, user_id, first_name, last_name, email, role, active, password_salt, password_hash) VALUES (?, ?, ?, ?, ?, ?, 'user', 1, ?, ?)"
-        ).bind(id, studentId, studentId, firstName, lastName, email, salt, passwordHash).run();
+        ).bind(id, studentId, studentId, firstName, lastName, email || (studentId.toLowerCase() + "@student.local"), salt, passwordHash).run();
         await audit(env, identity.uid, "student.created", "user", id, { student_id: studentId });
         return json({ ok: true, student: { id, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
       }
