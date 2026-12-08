@@ -112,9 +112,9 @@ export default {
         const search = (url.searchParams.get("q") || "").trim().slice(0, 80);
         const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 50, 1), 100);
         const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
-        const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+        const pattern = `%${search}%`;
         const result = await env.DB.prepare(
-          "SELECT id, student_id, first_name, last_name, email, role, active, created_at FROM users WHERE (? = '' OR student_id LIKE ? ESCAPE '\\\\' OR first_name LIKE ? ESCAPE '\\\\' OR last_name LIKE ? ESCAPE '\\\\' OR email LIKE ? ESCAPE '\\\\') ORDER BY created_at DESC LIMIT ? OFFSET ?"
+          "SELECT id, student_id, first_name, last_name, email, role, active, created_at FROM users WHERE (? = '' OR student_id LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR email LIKE ?) ORDER BY created_at DESC LIMIT ? OFFSET ?"
         ).bind(search, pattern, pattern, pattern, pattern, limit, offset).all();
         return json({ ok: true, students: result.results || [], limit, offset }, 200, headers);
       }
