@@ -35,6 +35,27 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Generate public Firebase web config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          test -n "$GOOGLE_SERVICES_JSON_BASE64" || (echo "::error::Missing GOOGLE_SERVICES_JSON_BASE64 repository secret" && exit 1)
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > /tmp/google-services.json
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const g = JSON.parse(fs.readFileSync('/tmp/google-services.json', 'utf8'));
+          const client = g.client?.[0];
+          const config = {
+            apiKey: client?.api_key?.[0]?.current_key,
+            authDomain: g.project_info?.project_id + '.firebaseapp.com',
+            projectId: g.project_info?.project_id,
+            storageBucket: g.project_info?.storage_bucket,
+            messagingSenderId: g.project_info?.project_number,
+            appId: client?.client_info?.mobilesdk_app_id
+          };
+          if (Object.values(config).some(v => !v)) throw new Error('Firebase config is incomplete');
+          fs.writeFileSync('../web/firebase-config.js', 'export const firebaseConfig = ' + JSON.stringify(config) + ';\\n');
+          NODE
       - name: Apply D1 migrations
         run: npm run db:apply:remote
       - name: Deploy Web + API Worker
