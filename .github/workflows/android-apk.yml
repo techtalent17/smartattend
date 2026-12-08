@@ -45,12 +45,8 @@ jobs:
           test -s app/google-services.json
       - name: Build debug APK
         env:
-          WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+          WEB_APP_URL: ${{ vars.WEB_APP_URL || 'https://smartattend-preview.pages.dev/' }}
         run: |
-          if [ -z "$WEB_APP_URL" ]; then
-            echo 'WEB_APP_URL is not configured. Add it under Settings > Secrets and variables > Actions > Variables.'
-            exit 1
-          fi
           gradle --no-daemon -PWEB_APP_URL="$WEB_APP_URL" assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
