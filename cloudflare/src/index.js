@@ -82,6 +82,16 @@ function validDate(value) {
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
 async function audit(env, actorUid, action, targetType, targetId, metadata = {}) {
   await env.DB.prepare(
     "INSERT INTO audit_logs (id, actor_uid, action, target_type, target_id, metadata_json) VALUES (?, ?, ?, ?, ?, ?)"
@@ -171,6 +181,46 @@ export default {
         ).bind(id, studentId, studentId, firstName, lastName, email).run();
         await audit(env, identity.uid, "student.created", "user", id, { student_id: studentId });
         return json({ ok: true, student: { id, student_id: studentId, user_id: studentId, first_name: firstName, last_name: lastName, email, role: "user", active: 1 } }, 201, headers);
+      }
+
+
+      if (url.pathname === "/api/qr-sessions" && request.method === "POST") {
+        const { identity, profile } = await requireProfile(request, env);
+        if (!isAdmin(profile)) throw new Error("ADMIN_REQUIRED");
+        const body = await request.json();
+        const date = String(body.date || "");
+        if (!validDate(date)) return json({ ok: false, error: "INVALID_DATE_FILTER" }, 400, headers);
+        const token = randomToken();
+        const tokenHash = await sha256Hex(token);
+        const id = crypto.randomUUID();
+        await env.DB.prepare(
+          "UPDATE qr_sessions SET active = 0 WHERE created_by = ? AND active = 1"
+        ).bind(identity.uid).run();
+        await env.DB.prepare(
+          "INSERT INTO qr_sessions (id, token_hash, created_by, attendance_date, expires_at, active) VALUES (?, ?, ?, ?, datetime('now', '+10 minutes'), 1)"
+        ).bind(id, tokenHash, identity.uid, date).run();
+        await audit(env, identity.uid, "qr_session.created", "qr_session", id, { date, expires_minutes: 10 });
+        return json({ ok: true, session: { id, token, date, expires_in_seconds: 600 } }, 201, headers);
+      }
+
+      if (url.pathname === "/api/attendance/qr" && request.method === "POST") {
+        const { identity, profile } = await requireProfile(request, env);
+        const body = await request.json();
+        const token = String(body.token || "");
+        if (!/^[a-f0-9]{64}$/.test(token)) return json({ ok: false, error: "INVALID_QR_CODE" }, 400, headers);
+        const tokenHash = await sha256Hex(token);
+        const session = await env.DB.prepare(
+          "SELECT id, attendance_date FROM qr_sessions WHERE token_hash = ? AND active = 1 AND expires_at > datetime('now') LIMIT 1"
+        ).bind(tokenHash).first();
+        if (!session) return json({ ok: false, error: "QR_EXPIRED_OR_INVALID" }, 410, headers);
+        const id = crypto.randomUUID();
+        const result = await env.DB.prepare(
+          "INSERT OR IGNORE INTO attendance (id, user_id, attendance_date, status, source) VALUES (?, ?, ?, 'Present', 'qr')"
+        ).bind(id, profile.id, session.attendance_date).run();
+        if (result.meta.changes === 1) {
+          await audit(env, identity.uid, "attendance.qr_recorded", "attendance", id, { date: session.attendance_date, session_id: session.id });
+        }
+        return json({ ok: true, recorded: result.meta.changes === 1, date: session.attendance_date, message: result.meta.changes === 1 ? "Attendance marked" : "Attendance already marked for this date" }, 200, headers);
       }
 
       if (url.pathname === "/api/attendance" && request.method === "GET") {
