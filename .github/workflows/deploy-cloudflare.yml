@@ -54,7 +54,7 @@ jobs:
             appId: client?.client_info?.mobilesdk_app_id
           };
           if (Object.values(config).some(v => !v)) throw new Error('Firebase config is incomplete');
-          fs.writeFileSync('../web/firebase-config.js', 'export const firebaseConfig = ' + JSON.stringify(config) + ';\\n');
+          fs.writeFileSync('../web/firebase-config.js', 'export const firebaseConfig = ' + JSON.stringify(config) + ';');
           NODE
       - name: Apply D1 migrations
         run: npm run db:apply:remote
