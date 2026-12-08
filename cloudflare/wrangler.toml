@@ -9,4 +9,4 @@ database_id = "6cc1190f-a14e-4678-9324-d6133af8232a"
 migrations_dir = "migrations"
 
 [vars]
-FIREBASE_PROJECT_ID = "REPLACE_WITH_FIREBASE_PROJECT_ID"
+FIREBASE_PROJECT_ID = "smart-attendance-903ed"
