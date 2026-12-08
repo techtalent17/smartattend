@@ -54,8 +54,9 @@ export default {
     if (url.pathname === "/api/attendance" && request.method === "POST") {
       try {
         const identity = await requireFirebaseUser(request, env);
-        const profile = await env.DB.prepare("SELECT id, active FROM users WHERE id = ? LIMIT 1").bind(identity.sub).first();
+        const profile = await env.DB.prepare("SELECT id, active, role FROM users WHERE id = ? LIMIT 1").bind(identity.sub).first();
         if (!profile || !profile.active) return json({ ok: false, error: "PROFILE_NOT_ACTIVE" }, 403);
+        if (profile.role !== "admin") return json({ ok: false, error: "ADMIN_REQUIRED" }, 403);
         const body = await request.json();
         const date = String(body.date || "");
         const status = String(body.status || "Present");
