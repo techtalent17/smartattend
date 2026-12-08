@@ -111,8 +111,8 @@ export default {
         const firstName = String(body.first_name || "").trim();
         const lastName = String(body.last_name || "").trim();
         if (!/^[A-Z0-9_-]{4,20}$/.test(studentId) ||
-            !/^[\\p{L}\\s-]{2,30}$/u.test(firstName) ||
-            !/^[\\p{L}\\s-]{2,30}$/u.test(lastName)) {
+            !/^[\p{L}\s-]{2,30}$/u.test(firstName) ||
+            !/^[\p{L}\s-]{2,30}$/u.test(lastName)) {
           return json({ ok: false, error: "INVALID_PROFILE_INPUT" }, 400, headers);
         }
         const duplicate = await env.DB.prepare(
