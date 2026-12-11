@@ -4,7 +4,7 @@
 
     /* =====================================================
        SMARTATTEND
-       QR + FACE RECOGNITION + LIVENESS + ATTENDANCE
+       QR-ONLY ATTENDANCE
        COMPLETE SCANNER - REPLACEMENT VERSION
     ===================================================== */
 
@@ -47,22 +47,7 @@ const CONFIG = {
     CAMERA_WIDTH: 1280,
     CAMERA_HEIGHT: 720,
 
-    // Time after QR scan
-    FACE_READY_DELAY: 4000,
-
-    // Time to prepare for BLINK / SMILE / TURN
-    CHALLENGE_ACTION_DELAY: 3000,
-
-    // Frame capture
-    FRAME_COUNT: 24,
-    FRAME_DELAY: 180,
-
-    // Image quality
-    JPEG_QUALITY: 0.88,
-
     // Server timeout
-    CHALLENGE_TIMEOUT: 30000,
-    VERIFY_TIMEOUT: 90000,
     ATTENDANCE_TIMEOUT: 30000
 };
 
@@ -264,7 +249,7 @@ const CONFIG = {
             return text ? JSON.parse(text) : {};
         } catch {
             throw new Error(
-                "Invalid server response. Check Flask/PHP error logs."
+                "Invalid server response. Check the PHP error log."
             );
         }
     }
@@ -525,58 +510,6 @@ const CONFIG = {
     }
 
     // =====================================================
-    // 12. REQUEST FLASK CHALLENGE
-    // =====================================================
-
-    async function startChallenge(id) {
-        message(
-            `Student ${id} found. Connecting to Flask...`
-        );
-
-        const response = await fetchWithTimeout(
-            `${CONFIG.FLASK_URL}/api/challenge/start`,
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                },
-
-                body: JSON.stringify({
-                    student_id: id
-                })
-            },
-            CONFIG.CHALLENGE_TIMEOUT
-        );
-
-        const data = await readJSON(response);
-
-        console.log("[SmartAttend] Flask challenge:", data);
-
-        if (!response.ok || data.ok !== true) {
-            throw new Error(
-                data.error || "Flask challenge request failed."
-            );
-        }
-
-        challengeToken = data.challenge_token;
-
-        challengeAction =
-            data.action ||
-            data.challenge_action ||
-            "look at the camera";
-
-        if (!challengeToken) {
-            throw new Error(
-                "Flask did not return challenge_token."
-            );
-        }
-
-        return data;
-    }
-
-    // =====================================================
     // 13. HANDLE QR AND CHALLENGE
     // =====================================================
 
@@ -703,10 +636,6 @@ const CONFIG = {
     console.log("====================================");
     console.log("SMARTATTEND SCANNER INITIALIZED");
     console.log("[SmartAttend] Attendance API:", CONFIG.ATTENDANCE_API);
-    console.log("[SmartAttend] Frames:", CONFIG.FRAME_COUNT);
-    console.log("[SmartAttend] Frame delay:", CONFIG.FRAME_DELAY);
-    console.log("[SmartAttend] Face ready delay:", CONFIG.FACE_READY_DELAY);
-    console.log("[SmartAttend] Challenge action delay:", CONFIG.CHALLENGE_ACTION_DELAY);
     console.log("[SmartAttend] QR: Original + Enlarged + Padded Crop");
     console.log("[SmartAttend] Mode: QR-only attendance");
     console.log("====================================");
