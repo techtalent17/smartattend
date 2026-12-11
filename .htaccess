@@ -1,0 +1,10 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule (^|/)\.git(/|$) - [F,L]
+</IfModule>
+
+<FilesMatch "(^\.env|\.sql$|\.zip$|\.log$|\.bak$|\.backup$)">
+    Require all denied
+</FilesMatch>
