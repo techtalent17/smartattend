@@ -4,6 +4,14 @@ require_once __DIR__ . '/../includes/functions.php';
 
 $pageTitle = 'Smart Launch';
 
+if (empty($_SESSION['auth_user']) || ($_SESSION['auth_user']['role'] ?? '') !== 'admin') {
+    header('Location: ../admin/login.php');
+    exit;
+}
+if (empty($_SESSION['qr_attendance_csrf'])) {
+    $_SESSION['qr_attendance_csrf'] = bin2hex(random_bytes(32));
+}
+
 require __DIR__ . '/../includes/header.php';
 ?>
 
@@ -497,9 +505,7 @@ require __DIR__ . '/../includes/header.php';
             </h1>
 
             <p>
-                Scan the student's QR code, complete the random
-                liveness challenge, and verify identity using
-                the SmartAttend Flask face verification engine.
+                Scan the student's QR code to record attendance. Each student can be marked once per day.
             </p>
 
             <div class="launch-actions">
@@ -523,8 +529,8 @@ require __DIR__ . '/../includes/header.php';
 
             <div class="launch-points" aria-label="Verification steps">
                 <span><i></i> QR verification</span>
-                <span><i></i> Face matching</span>
-                <span><i></i> Liveness check</span>
+                <span><i></i> Student ID validation</span>
+                <span><i></i> Duplicate attendance protection</span>
             </div>
 
         </div>
@@ -562,7 +568,7 @@ require __DIR__ . '/../includes/header.php';
                 </div>
 
                 <strong id="challenge">
-                    QR scan · Face match · Liveness
+                    QR scan · Student validation · Attendance
                 </strong>
 
             </div>
@@ -572,7 +578,7 @@ require __DIR__ . '/../includes/header.php';
                     <path d="M12 3 5 6v5c0 4.7 2.9 8.1 7 10 4.1-1.9 7-5.3 7-10V6l-7-3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
                     <path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                Camera access is used for attendance verification only.
+                Camera access is used to read student QR codes only.
             </p>
 
         </div>
@@ -625,6 +631,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
 });
+</script>
+
+<script>
+window.SMARTATTEND_CSRF = <?= json_encode($_SESSION['qr_attendance_csrf']) ?>;
 </script>
 
 <!-- SMARTATTEND SCANNER -->
