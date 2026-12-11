@@ -2,6 +2,11 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 
+if (empty($_SESSION['auth_user']) || ($_SESSION['auth_user']['role'] ?? '') !== 'admin') {
+    header('Location: admin/login.php');
+    exit;
+}
+
 $pageTitle = 'QR Generator';
 
 require __DIR__ . '/includes/header.php';
