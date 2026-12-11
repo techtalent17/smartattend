@@ -3,6 +3,10 @@
 
 date_default_timezone_set('Asia/Dhaka');
 
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
 ob_start();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -34,6 +38,11 @@ function json_response(
     exit;
 }
 
+/* QR-only attendance is restricted to an authenticated administrator. */
+if (empty($_SESSION['auth_user']) || ($_SESSION['auth_user']['role'] ?? '') !== 'admin') {
+    json_response(false, 'Administrator login required.', 401);
+}
+
 /* DATABASE CONNECTION */
 
 try {
@@ -60,10 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_response(false, 'Only POST requests are allowed.', 405);
 }
 
-if (!function_exists('curl_init')) {
-    json_response(false, 'PHP cURL extension is disabled.', 500);
-}
-
 $rawInput = file_get_contents('php://input');
 $data = json_decode($rawInput, true);
 
@@ -71,113 +76,34 @@ if (!is_array($data)) {
     json_response(false, 'Invalid JSON request.', 400);
 }
 
-/* STUDENT ID AND TOKEN */
+/* CSRF VALIDATION */
+$sessionToken = (string)($_SESSION['qr_attendance_csrf'] ?? '');
+$requestToken = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
 
-$studentId = strtoupper(trim(
-    (string)($data['student_id'] ?? '')
-));
+if ($sessionToken === '' || $requestToken === '' || !hash_equals($sessionToken, $requestToken)) {
+    json_response(false, 'Security token expired. Reload the scanner page.', 403);
+}
 
-$verificationToken = trim(
-    (string)(
-        $data['verification_token']
-        ?? $data['face_token']
-        ?? $data['token']
-        ?? ''
-    )
-);
+/* STUDENT ID VALIDATION */
+$studentId = strtoupper(trim((string)($data['student_id'] ?? '')));
 
-if (!preg_match('/^[A-Z0-9_-]{4,30}$/', $studentId)) {
+if (!preg_match('/^[A-Z0-9_-]{4,20}$/', $studentId)) {
     json_response(false, 'Invalid Student ID.', 400);
 }
 
-if ($verificationToken === '' || strlen($verificationToken) > 128) {
-    json_response(false, 'Verification token is missing or invalid.', 400);
-}
-
-/* VERIFY STUDENT */
-
+/* VERIFY STUDENT EXISTS */
 try {
-
     $studentStmt = $pdo->prepare(
-        'SELECT user_id FROM users
-         WHERE user_id = :user_id LIMIT 1'
+        "SELECT user_id FROM users WHERE user_id = :user_id AND role = 'user' LIMIT 1"
     );
-
-    $studentStmt->execute([
-        ':user_id' => $studentId
-    ]);
+    $studentStmt->execute([':user_id' => $studentId]);
 
     if (!$studentStmt->fetch(PDO::FETCH_ASSOC)) {
         json_response(false, 'Student not found.', 404);
     }
-
 } catch (Throwable $error) {
-
     error_log('Student Check Error: ' . $error->getMessage());
-
     json_response(false, 'Unable to verify student in database.', 500);
-}
-
-/* FLASK TOKEN VERIFICATION */
-
-$flaskUrl = 'http://127.0.0.1:5000/api/attendance/consume';
-
-$requestBody = json_encode([
-    'student_id' => $studentId,
-    'verification_token' => $verificationToken
-]);
-
-$ch = curl_init($flaskUrl);
-
-curl_setopt_array($ch, [
-    CURLOPT_POST => true,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => [
-        'Content-Type: application/json',
-        'Accept: application/json'
-    ],
-    CURLOPT_POSTFIELDS => $requestBody,
-    CURLOPT_CONNECTTIMEOUT => 5,
-    CURLOPT_TIMEOUT => 20
-]);
-
-$flaskBody = curl_exec($ch);
-$curlError = curl_error($ch);
-$httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-curl_close($ch);
-
-if ($flaskBody === false) {
-
-    error_log('Flask Connection Error: ' . $curlError);
-
-    json_response(false, 'Cannot connect to Flask server.', 503);
-}
-
-$flaskResult = json_decode($flaskBody, true);
-
-if (!is_array($flaskResult)) {
-
-    error_log('Invalid Flask Response: ' . substr($flaskBody, 0, 1000));
-
-    json_response(false, 'Flask returned invalid JSON.', 502);
-}
-
-if ($httpCode !== 200 || ($flaskResult['ok'] ?? false) !== true) {
-
-    json_response(
-        false,
-        (string)($flaskResult['message'] ?? 'Flask verification failed.'),
-        401
-    );
-}
-
-$verifiedStudentId = strtoupper(trim(
-    (string)($flaskResult['student_id'] ?? '')
-));
-
-if ($verifiedStudentId !== $studentId) {
-    json_response(false, 'Verification token student mismatch.', 403);
 }
 
 /* SAVE ATTENDANCE */
