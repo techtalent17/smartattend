@@ -38,11 +38,7 @@
 
    
 const CONFIG = {
-    // Automatically select Flask URL
-    FLASK_URL: "/flask-api",
-
-    ATTENDANCE_API:
-        "/SmartAttend/attendance/api/mark_attendance.php",
+    ATTENDANCE_API: "api/mark_attendance.php",
 
     // QR scanning
     QR_SCAN_INTERVAL: 250,
@@ -113,7 +109,7 @@ const CONFIG = {
         challengeAction = null;
 
         challenge.textContent =
-            "QR Scan Â· Face Match Â· Liveness";
+            "QR Scan · Student Validation · Attendance";
     }
 
     function resetStudentDataOnly() {
@@ -244,13 +240,13 @@ const CONFIG = {
         } catch (error) {
             if (error.name === "AbortError") {
                 throw new Error(
-                    "Server timeout. Check that Flask/PHP server is running."
+                    "Server timeout. Check the website connection."
                 );
             }
 
             if (error instanceof TypeError) {
                 throw new Error(
-                    "Cannot connect to server. Check Flask URL and CORS."
+                    "Cannot connect to the attendance server."
                 );
             }
 
@@ -586,374 +582,61 @@ const CONFIG = {
 
     async function handleQR(raw) {
         try {
-            console.log("[SmartAttend] Raw QR:", raw);
-
             studentId = parseStudentId(raw);
+            challenge.textContent = `Student: ${studentId}`;
 
-            console.log(
-                "[SmartAttend] Student ID:",
-                studentId
-            );
+            message(`QR detected for ${studentId}. Checking student record...`);
+            setButton("Recording Attendance...", true);
 
-            challenge.textContent =
-                `Student: ${studentId}`;
+            const attendance = await saveAttendance();
 
-            await startChallenge(studentId);
+            challenge.textContent = attendance.already_recorded
+                ? `Already Recorded · ${studentId}`
+                : `Attendance Recorded · ${studentId}`;
 
-            mode = "verify";
-
-            // Step 1: Remove QR and position face
-            challenge.textContent =
-                `Student: ${studentId} Â· Position Your Face`;
-
-            message(
-                "QR verified! Remove the QR code and position your face in front of the camera."
-            );
-
-            setButton("Preparing Face...", true);
-
-            await wait(CONFIG.FACE_READY_DELAY);
-
-            if (
-                !stream ||
-                !video.videoWidth ||
-                video.readyState < 2
-            ) {
-                throw new Error(
-                    "Camera is not ready for face capture."
-                );
-            }
-
-            // Step 2: Show liveness action
-            challenge.textContent =
-                `Liveness Action: ${challengeAction}`;
-
-            message(
-                `Please ${challengeAction} now. Keep your face visible.`
-            );
-
-            setButton("Get Ready for Liveness...", true);
-
-            await wait(CONFIG.CHALLENGE_ACTION_DELAY);
-
-            // Step 3: Capture frames and verify
-            await captureFramesAndVerify();
+            message(attendance.message || "Attendance recorded successfully.");
+            stopCamera();
+            resetStudentDataOnly();
+            mode = "complete";
+            setButton("Scan Another Student", false);
 
         } catch (error) {
-            console.error(
-                "[SmartAttend] QR/Challenge error:",
-                error
-            );
-
-            message(
-                `Verification preparation failed: ${error.message}`
-            );
-
-            resetSession();
-
+            console.error("[SmartAttend] QR attendance error:", error);
+            message(`Attendance failed: ${error.message}`);
+            challenge.textContent = "Could not record attendance. Please try again.";
             mode = "retry";
-            busy = false;
-
             setButton("Scan QR Again", false);
+        } finally {
+            busy = false;
         }
     }
 
     // =====================================================
-    // 14. CAPTURE ONE CAMERA FRAME
+    // 14. SAVE QR-ONLY ATTENDANCE THROUGH PHP
     // =====================================================
 
-    async function captureOneFrame() {
-        if (
-            !stream ||
-            video.readyState < 2 ||
-            !video.videoWidth ||
-            !video.videoHeight
-        ) {
-            throw new Error(
-                "Camera frame is not ready."
-            );
-        }
-
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-
-        ctx.drawImage(
-            video,
-            0,
-            0,
-            canvas.width,
-            canvas.height
-        );
-
-        const blob = await new Promise((resolve, reject) => {
-            canvas.toBlob(
-                result => {
-                    if (result) {
-                        resolve(result);
-                    } else {
-                        reject(
-                            new Error("Camera image encoding failed.")
-                        );
-                    }
-                },
-                "image/jpeg",
-                CONFIG.JPEG_QUALITY
-            );
-        });
-
-        return blob;
-    }
-
-    // =====================================================
-    // 15. CAPTURE 24 FRAMES
-    // =====================================================
-
-    async function captureFrames() {
-        const frames = [];
-
-        for (
-            let i = 0;
-            i < CONFIG.FRAME_COUNT;
-            i++
-        ) {
-            if (!stream) {
-                throw new Error(
-                    "Camera stopped during frame capture."
-                );
-            }
-
-            const blob = await captureOneFrame();
-
-            frames.push(blob);
-
-            const progress = i + 1;
-
-            setButton(
-                `Capturing ${progress}/${CONFIG.FRAME_COUNT}`,
-                true
-            );
-
-            message(
-                `Liveness ${challengeAction}: frame ${progress}/${CONFIG.FRAME_COUNT}`
-            );
-
-            if (progress < CONFIG.FRAME_COUNT) {
-                await wait(CONFIG.FRAME_DELAY);
-            }
-        }
-
-        return frames;
-    }
-
-    // =====================================================
-    // 16. SEND FRAMES TO FLASK
-    // =====================================================
-
-    async function verifyFace(frames) {
-        const formData = new FormData();
-
-        formData.append("student_id", studentId);
-        formData.append("challenge_token", challengeToken);
-
-        frames.forEach((blob, index) => {
-            formData.append(
-                `frame_${index + 1}`,
-                blob,
-                `frame_${index + 1}.jpg`
-            );
-        });
-
-        message(
-            `Sending ${frames.length} face frames to Flask...`
-        );
-
-        setButton("Verifying Face...", true);
-
-        const response = await fetchWithTimeout(
-            `${CONFIG.FLASK_URL}/api/verify_frames`,
-            {
-                method: "POST",
-                body: formData
-            },
-            CONFIG.VERIFY_TIMEOUT
-        );
-
-        const result = await readJSON(response);
-
-        console.log(
-            "[SmartAttend] Face verification result:",
-            result
-        );
-
-        if (!response.ok || result.ok !== true) {
-            throw new Error(
-                result.error ||
-                result.message ||
-                "Face/liveness verification failed."
-            );
-        }
-
-        if (result.face_match !== true) {
-            throw new Error(
-                "Face does not match the registered student."
-            );
-        }
-
-        return result;
-    }
-
-    // =====================================================
-    // 17. SAVE ATTENDANCE IN PHP
-    // =====================================================
-
-    async function saveAttendance(result) {
-        /*
-         * Use Flask's verification token.
-         * Do not send challengeToken as verification_token.
-         */
-
-        const verificationToken =
-            result.verification_token ||
-            result.face_token ||
-            result.signed_token ||
-            result.token;
-
-        if (!verificationToken) {
-            throw new Error(
-                "Flask did not return a verification token."
-            );
-        }
-
-        const payload = {
-            student_id:
-                result.student_id || studentId,
-
-            verification_token:
-                verificationToken,
-
-            face_match:
-                result.face_match === true,
-
-            liveness:
-                result.liveness || "verified"
-        };
-
-        console.log(
-            "[SmartAttend] Saving attendance:",
-            payload.student_id
-        );
-
-        message(
-            "Face verified. Saving attendance..."
-        );
-
-        setButton("Saving Attendance...", true);
-
+    async function saveAttendance() {
         const response = await fetchWithTimeout(
             CONFIG.ATTENDANCE_API,
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json",
-                    "Accept": "application/json"
+                    "Accept": "application/json",
+                    "X-CSRF-Token": window.SMARTATTEND_CSRF || ""
                 },
-
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ student_id: studentId })
             },
             CONFIG.ATTENDANCE_TIMEOUT
         );
 
-        const attendance = await readJSON(response);
+        const result = await readJSON(response);
 
-        console.log(
-            "[SmartAttend] PHP attendance response:",
-            attendance
-        );
-
-        if (!response.ok || attendance.ok !== true) {
-            throw new Error(
-                attendance.message ||
-                attendance.error ||
-                `Attendance save failed. HTTP ${response.status}`
-            );
+        if (!response.ok || result.ok !== true) {
+            throw new Error(result.message || `Attendance request failed. HTTP ${response.status}`);
         }
 
-        return attendance;
-    }
-
-    // =====================================================
-    // 18. COMPLETE VERIFICATION WORKFLOW
-    // =====================================================
-
-    async function captureFramesAndVerify() {
-        if (mode !== "verify" || !busy) {
-            return;
-        }
-
-        try {
-            // Step 1: Capture 24 frames
-            const frames = await captureFrames();
-
-            message(
-                `${frames.length} frames captured successfully.`
-            );
-
-            // Step 2: Flask face and liveness verification
-            const result = await verifyFace(frames);
-
-            // Step 3: Save attendance through PHP
-            const attendance = await saveAttendance(result);
-
-            // Step 4: Success
-            mode = "complete";
-
-            const finalStudentId =
-                attendance.student_id ||
-                result.student_id ||
-                studentId;
-
-            challenge.textContent =
-                `Attendance Recorded Â· ${finalStudentId}`;
-
-            message(
-                attendance.message ||
-                "Attendance recorded successfully."
-            );
-
-            setButton(
-                "Scan Another Student",
-                false
-            );
-
-            stopCamera();
-            resetStudentDataOnly();
-
-        } catch (error) {
-            console.error(
-                "[SmartAttend] Verification failed:",
-                error
-            );
-
-            message(
-                `Scan failed: ${error.message}`
-            );
-
-            challenge.textContent =
-                "Verification failed. Please try again.";
-
-            mode = "retry";
-
-            setButton(
-                "Scan QR Again",
-                false
-            );
-
-            resetStudentDataOnly();
-
-        } finally {
-            busy = false;
-        }
+        return result;
     }
 
     // =====================================================
@@ -1019,14 +702,13 @@ const CONFIG = {
 
     console.log("====================================");
     console.log("SMARTATTEND SCANNER INITIALIZED");
-    console.log("[SmartAttend] Flask:", CONFIG.FLASK_URL);
     console.log("[SmartAttend] Attendance API:", CONFIG.ATTENDANCE_API);
     console.log("[SmartAttend] Frames:", CONFIG.FRAME_COUNT);
     console.log("[SmartAttend] Frame delay:", CONFIG.FRAME_DELAY);
     console.log("[SmartAttend] Face ready delay:", CONFIG.FACE_READY_DELAY);
     console.log("[SmartAttend] Challenge action delay:", CONFIG.CHALLENGE_ACTION_DELAY);
     console.log("[SmartAttend] QR: Original + Enlarged + Padded Crop");
-    console.log("[SmartAttend] Face: Flask Recognition + Liveness");
+    console.log("[SmartAttend] Mode: QR-only attendance");
     console.log("====================================");
 
 })();
