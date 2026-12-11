@@ -1,7 +1,4 @@
-CREATE DATABASE IF NOT EXISTS smart_attend
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE smart_attend;
-
+-- Import this schema into the database created in cPanel.
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id VARCHAR(20) NOT NULL UNIQUE,
