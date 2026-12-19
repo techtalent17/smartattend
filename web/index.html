@@ -217,6 +217,64 @@ img,video,canvas,svg{max-width:100%}
 .auth-foot{text-align:center;font-size:10px;margin-top:18px}
 @media(max-width:768px){.auth{max-width:560px;min-height:0;border-radius:16px}.authhero{min-height:340px;padding:24px 15px 0}.cap-icon{font-size:68px}.reference-brand h1{font-size:31px}.reference-brand h2{font-size:20px}.reference-brand .tagline{margin:20px 0 8px;font-size:20px}.campus-art{height:48%;min-height:160px}.authform{padding:30px 22px}.authform h2{font-size:29px}.auth-subtitle{font-size:16px;margin-bottom:18px}.auth-input{height:55px}.auth-actions button{height:54px}.auth-or{margin:18px 0}}
 
+
+/* Responsive refinements for login and dashboard */
+.auth{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+.authhero,.authform{min-width:0}
+.auth-input{width:100%;min-width:0}
+.auth-input input{width:100%;min-width:0}
+@media(min-width:769px){
+ .auth{min-height:650px}
+ .authhero{min-height:650px}
+ .authform{min-height:650px}
+}
+@media(min-width:601px) and (max-width:900px){
+ .auth{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)!important;min-height:560px}
+ .authhero{min-height:560px;padding:25px 15px 0}
+ .authform{min-height:560px;padding:24px 18px}
+ .reference-brand h1{font-size:clamp(20px,3.3vw,30px)}
+ .reference-brand .tagline{font-size:clamp(14px,2vw,19px);margin-top:25px}
+ .authform h2{font-size:clamp(22px,3vw,30px)}
+ .auth-input{height:52px}
+ .auth-actions button{height:52px}
+}
+@media(max-width:600px){
+ .auth{display:flex!important;flex-direction:column!important;min-height:0!important;width:100%;max-width:100%;margin:8px auto;border-radius:14px}
+ .authhero{width:100%;min-height:265px;height:265px;padding:18px 12px 0;flex:none}
+ .cap-icon{font-size:58px}
+ .reference-brand h1{font-size:clamp(23px,7vw,32px);margin:6px 0 0}
+ .reference-brand .tagline{font-size:17px;margin:12px 0 5px}
+ .campus-art{height:43%;min-height:112px}
+ .authform{width:100%;min-height:0;padding:24px clamp(16px,6vw,28px)}
+ .authform h2{font-size:27px}
+ .auth-subtitle{font-size:15px;margin-bottom:16px}
+ .authform label{font-size:13px;margin:13px 0 6px}
+ .auth-input{height:52px;padding:0 12px;gap:10px}
+ .auth-input>span{font-size:20px}
+ .auth-input input{font-size:15px}
+ .auth-actions{margin-top:18px}
+ .auth-actions button{height:52px;font-size:17px}
+ .auth-or{margin:17px 0;gap:12px}
+ .auth-extra button{height:49px;font-size:14px}
+ .register-prompt{font-size:13px;margin-top:20px}
+ .wrap{width:calc(100% - 16px);margin:9px auto 20px}
+ .appgrid{grid-template-columns:minmax(0,1fr)}
+ .sidebar{width:100%;min-height:0;position:static}
+ .tabs{width:100%;display:flex;flex-direction:row;gap:4px}
+ .tabs button{flex:1 1 0;min-width:0;width:auto;white-space:normal;text-align:center;font-size:11px;padding:9px 3px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .contentgrid{grid-template-columns:minmax(0,1fr)}
+ .formgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:360px){
+ .authhero{height:235px;min-height:235px}
+ .authform{padding:20px 14px}
+ .authform h2{font-size:24px}
+ .auth-input{height:48px}
+ .register-prompt{font-size:11px}
+ .tabs button{font-size:10px}
+}
+
 </style>
 </head>
 <body>
