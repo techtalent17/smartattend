@@ -142,6 +142,44 @@ img,video,canvas,svg{max-width:100%}
 
 
 /* Login screen: closely follows the supplied Rajshahi University reference */
+
+/* Keep the login illustration and form side by side at all screen sizes */
+.auth{display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)!important;align-items:stretch}
+.authhero{min-width:0}
+.authform{min-width:0}
+@media(max-width:768px){
+ .auth{display:grid!important;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)!important;min-height:460px}
+ .authhero{min-height:460px;padding:20px 10px 0}
+ .cap-icon{font-size:54px}
+ .reference-brand h1{font-size:clamp(17px,4vw,25px);letter-spacing:-.7px}
+ .reference-brand .tagline{font-size:clamp(12px,2.8vw,17px);margin:18px 0 5px}
+ .campus-art{height:42%;min-height:130px}
+ .authform{padding:22px 13px}
+ .authform h2{font-size:clamp(20px,4vw,27px)}
+ .auth-subtitle{font-size:13px;margin-bottom:14px}
+ .authform label{font-size:12px;margin:12px 0 6px}
+ .auth-input{height:46px;padding:0 9px;gap:7px;border-width:1px}
+ .auth-input>span{font-size:17px}
+ .auth-input input{font-size:12px;padding:7px 0}
+ .auth-actions{margin-top:17px}
+ .auth-actions button{height:46px;font-size:15px}
+ .auth-or{gap:8px;margin:15px 0;font-size:13px}
+ .auth-extra button{height:43px;font-size:12px;padding:6px}
+ .register-prompt{font-size:11px;margin-top:18px}
+ .auth-foot{font-size:9px}
+}
+@media(max-width:390px){
+ .auth{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr)!important;min-height:420px}
+ .authhero{min-height:420px;padding-left:7px;padding-right:7px}
+ .reference-brand h1{font-size:17px}
+ .reference-brand .tagline{font-size:12px}
+ .authform{padding:17px 9px}
+ .authform h2{font-size:19px}
+ .auth-input{padding:0 7px}
+ .auth-input input{font-size:11px}
+ .register-prompt{font-size:10px}
+}
+
 .auth{max-width:1450px;min-height:650px;grid-template-columns:1.05fr .95fr;background:#fff;border:0;border-radius:24px;overflow:hidden;box-shadow:0 12px 38px #164b941c}
 .authhero{padding:38px 34px 0;background:linear-gradient(145deg,#eaf4ff 0%,#d8eaff 58%,#c4e0ff 100%);color:#102e70;justify-content:flex-start;align-items:center;text-align:center;overflow:hidden}
 .authhero:before{content:"";position:absolute;width:570px;height:570px;border-radius:50%;background:#ffffff50;top:-250px;left:-160px}
@@ -186,7 +224,7 @@ img,video,canvas,svg{max-width:100%}
 <main class="wrap">
 <section id="authView" class="panel auth">
  <div class="authhero">
-  <div class="reference-brand"><div class="cap-icon">🎓</div><h1><span>Smart</span> Attendance</h1><h2>Rajshahi University</h2><p class="tagline">Attend Smart, Learn Better</p></div>
+  <div class="reference-brand"><div class="cap-icon">🎓</div><h1><span>Smart</span> Attendance</h1><p class="tagline">Attend Smart, Learn Better</p></div>
   <div class="campus-art" aria-hidden="true"><div class="skyline"><i></i><i></i><i></i><i></i></div><div class="campus-building"><div class="building-roof"></div><div class="building-windows"></div></div><div class="campus-trees">🌳　🌳　🌳</div><div class="students-art">👩🏻‍🎓　👨🏻‍🎓　👩🏻‍🎓</div></div>
  </div>
  <div class="authform">
