@@ -276,9 +276,10 @@ img,video,canvas,svg{max-width:100%}
 }
 
 
-/* Prevent authenticated dashboard from appearing beneath the login screen. */
-#authView:not(.hidden) ~ #appView{display:none!important}
+/* Keep auth screen hidden after successful sign-in; .auth display:grid!important must not override .hidden. */
+#authView.hidden{display:none!important}
 #appView.hidden,#profileSetup.hidden{display:none!important}
+#authView:not(.hidden) ~ #appView{display:none!important}
 </style>
 </head>
 <body>
@@ -329,7 +330,7 @@ img,video,canvas,svg{max-width:100%}
  <div id="globalNotice" class="notice hidden"></div><div class="footnote">Smart Attendance · Firebase Authentication · Cloudflare Workers + D1</div>
 </section>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script type="module" src="/app.js?v=20261219-login-hide-1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script type="module" src="/app.js?v=20261219-login-hide-2"></script>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{const r=document.getElementById('role'),c=document.getElementById('roleCard');if(r&&c){const o=new MutationObserver(()=>c.textContent=r.textContent);o.observe(r,{childList:true,subtree:true,characterData:true});}});
 </script>
