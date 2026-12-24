@@ -122,3 +122,18 @@ The first CI run correctly failed on the two malformed PHP files. After fixing t
 - Cloudflare remote D1 state: not changed or queried.
 - Cloud Run or Cloudflare production deployment: not triggered.
 - Face recognition end-to-end: not testable from the tracked repository because the Python engine source is absent.
+
+
+## Phase 2: Class schedule and attendance calculation
+
+Implemented on the working branch:
+
+- Added `class_sessions` as the source of truth for official class dates. The schema allows one class session per date, matching the current `attendance` unique key of one record per student per date.
+- Added `admin/class_sessions.php` so administrators can add, cancel, and restore class dates. All write actions require the shared CSRF token.
+- Added migration `database/migrations/002_create_class_sessions.sql`. It imports distinct dates already present in `attendance` to preserve known history. Dates with no attendance records cannot be reconstructed and must be entered by an administrator.
+- Updated `database.sql` for fresh installations.
+- Updated the student dashboard so Total Classes, Absent, and Attendance Rate use scheduled class dates. Present and Late are treated as attended; a scheduled date without a Present/Late record contributes to Absent.
+- Updated the admin dashboard's today summary to count missing student records as Absent only when today is an active scheduled class date.
+- Added Class Schedule to the admin dashboard navigation.
+
+Deployment note: back up the database and run the migration before deploying these PHP changes. Do not run the migration against production until the existing migration history and database backup have been checked. This change does not create a weekly timetable automatically. Administrators must enter the actual class dates. The current data model supports one class session per date.
