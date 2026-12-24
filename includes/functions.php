@@ -19,6 +19,22 @@ function require_admin() {
     }
 }
 
+function csrf_token() {
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verify_csrf($token) {
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    return is_string($token)
+        && $token !== ''
+        && is_string($sessionToken)
+        && $sessionToken !== ''
+        && hash_equals($sessionToken, $token);
+}
+
 function app_base_url() {
     $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
     $dir = rtrim(dirname($script), '/');
