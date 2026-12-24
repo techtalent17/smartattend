@@ -100,11 +100,25 @@ The Cloudflare README and MIGRATION_STATUS explicitly say the Worker is an incre
 6. Validate Android URL/configuration and test the WebView against the selected production frontend.
 7. Update setup guides, architecture diagrams, API docs, and release checklist.
 
+## Changes made on the working branch
+
+The following changes have been committed without touching `main`:
+
+- Added this repository audit and phased plan.
+- Added GitHub Actions CI for PHP syntax validation and JavaScript syntax checks.
+- Fixed Markdown fences accidentally embedded in `admin/delete_attendance.php` and `admin/edit_user.php`; these caused real PHP parse errors.
+- Added session-bound `csrf_token()` and `verify_csrf()` helpers in `includes/functions.php`. The existing CSRF checks and hidden form fields in student edit, attendance edit, and face registration now become active instead of being silently skipped.
+- Updated `admin/face_registration.php` to save validated JPEG files under `uploads/faces` and store the filename in the existing `users.face_photo` field. It no longer writes to the nonexistent `users.face_data` column.
+- Updated the fresh-install `database.sql` name columns to 30 characters and added `database/migrations/001_expand_student_name_columns.sql` for existing MySQL installations. Apply this migration manually after a database backup; it has not been run against any live database.
+
+The first CI run correctly failed on the two malformed PHP files. After fixing them, both PHP lint and JavaScript syntax checks passed in CI run 3. The CI run for the subsequent schema/migration commits is pending at the time of this audit update.
+
 ## Validation status
 
 - Repository metadata and branch state: inspected.
 - Main-branch files and tracked tree: inspected.
-- Runtime PHP/MySQL tests: not run in this environment.
+- Runtime PHP/MySQL integration tests: not run in this environment.
+- GitHub Actions syntax CI: PHP lint and JavaScript syntax checks passed on commit `cb1b748c85b5fd1af0ec4363ab017dbf3fa9443c`; later schema changes have a separate CI run pending.
 - Cloudflare remote D1 state: not changed or queried.
 - Cloud Run or Cloudflare production deployment: not triggered.
 - Face recognition end-to-end: not testable from the tracked repository because the Python engine source is absent.
