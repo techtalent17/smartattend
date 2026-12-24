@@ -1548,7 +1548,7 @@ require __DIR__ . '/../includes/header.php';
                     </span>
 
                     <span class="ar-ring-label">
-                        Present Rate
+                        Attendance Rate
                     </span>
 
                 </div>
@@ -1695,7 +1695,7 @@ require __DIR__ . '/../includes/header.php';
 
                 <div class="ar-stat-top">
                     <div class="ar-stat-icon">%</div>
-                    <span class="ar-stat-label">Present Rate</span>
+                    <span class="ar-stat-label">Attendance Rate</span>
                 </div>
 
                 <strong
@@ -1810,7 +1810,7 @@ require __DIR__ . '/../includes/header.php';
 
                 <div class="ar-dist-row">
                     <div class="ar-dist-top">
-                        <span class="ar-dist-name">Present Rate</span>
+                        <span class="ar-dist-name">Attendance Rate</span>
                         <span class="ar-dist-value">
                             <?= h($presentPercentage) ?>%
                         </span>
@@ -1894,7 +1894,7 @@ require __DIR__ . '/../includes/header.php';
             </div>
 
             <span class="ar-table-count">
-                <?= number_format($totalRecords) ?> Records
+                <?= number_format(count($records)) ?> Records
             </span>
 
         </div>
