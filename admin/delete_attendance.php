@@ -1,4 +1,3 @@
-```php
 <?php
 
 session_start();
@@ -105,4 +104,3 @@ try {
 
 header('Location: dashboard.php');
 exit;
-```
