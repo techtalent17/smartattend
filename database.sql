@@ -21,3 +21,20 @@ CREATE TABLE IF NOT EXISTS attendance (
   CONSTRAINT fk_attendance_user FOREIGN KEY (user_id)
     REFERENCES users(user_id) ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+
+-- Official class dates used as the attendance denominator.
+CREATE TABLE IF NOT EXISTS class_sessions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  class_date DATE NOT NULL,
+  title VARCHAR(120) NOT NULL DEFAULT 'Regular Class',
+  status ENUM('scheduled','cancelled') NOT NULL DEFAULT 'scheduled',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY unique_class_date (class_date),
+  KEY idx_class_date_status (class_date, status)
+) ENGINE=InnoDB;
+
+-- Preserve dates already represented in the attendance table.
+INSERT IGNORE INTO class_sessions (class_date, title, status)
+SELECT DISTINCT attendance_date, 'Imported Existing Class', 'scheduled'
+FROM attendance;
