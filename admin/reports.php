@@ -65,77 +65,84 @@ $records = [];
 
 $totalRecords = 0;
 $totalPresent = 0;
-$totalAbsent  = 0;
-$totalLate    = 0;
+$totalAbsent = 0;
+$totalLate = 0;
+$selectedStudents = 0;
+$scheduledSessions = 0;
 
 try {
+    $studentSql = "SELECT COUNT(*) FROM users u WHERE u.role = 'user'";
+    $studentParams = [];
+    if ($search !== '') {
+        $studentSql .= " AND (u.user_id LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ?)";
+        $term = '%' . $search . '%';
+        $studentParams = [$term, $term, $term, $term];
+    }
+    $studentStmt = $pdo->prepare($studentSql);
+    $studentStmt->execute($studentParams);
+    $selectedStudents = (int)$studentStmt->fetchColumn();
+
+    $sessionStmt = $pdo->prepare("
+        SELECT COUNT(*) FROM class_sessions
+        WHERE status = 'scheduled'
+          AND class_date BETWEEN ? AND ?
+          AND class_date <= CURDATE()
+    ");
+    $sessionStmt->execute([$fromDate, $toDate]);
+    $scheduledSessions = (int)$sessionStmt->fetchColumn();
+    $totalRecords = $selectedStudents * $scheduledSessions;
+
+    $summarySql = "
+        SELECT
+            SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) AS present_count,
+            SUM(CASE WHEN a.status = 'Late' THEN 1 ELSE 0 END) AS late_count
+        FROM attendance a
+        INNER JOIN users u ON u.user_id = a.user_id
+        INNER JOIN class_sessions cs ON cs.class_date = a.attendance_date AND cs.status = 'scheduled'
+        WHERE a.attendance_date BETWEEN ? AND ?
+          AND a.attendance_date <= CURDATE()
+    ";
+    $summaryParams = [$fromDate, $toDate];
+    if ($search !== '') {
+        $summarySql .= " AND (u.user_id LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ?)";
+        $term = '%' . $search . '%';
+        array_push($summaryParams, $term, $term, $term, $term);
+    }
+    $summaryStmt = $pdo->prepare($summarySql);
+    $summaryStmt->execute($summaryParams);
+    $summary = $summaryStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $totalPresent = (int)($summary['present_count'] ?? 0);
+    $totalLate = (int)($summary['late_count'] ?? 0);
+    $totalAbsent = max(0, $totalRecords - $totalPresent - $totalLate);
 
     $where = ['a.attendance_date BETWEEN ? AND ?'];
-
     $params = [$fromDate, $toDate];
-
     if ($search !== '') {
-
-        $where[] = "(
-            u.user_id LIKE ?
-            OR u.first_name LIKE ?
-            OR u.last_name LIKE ?
-            OR u.email LIKE ?
-        )";
-
-        $searchValue = '%' . $search . '%';
-
-        $params[] = $searchValue;
-        $params[] = $searchValue;
-        $params[] = $searchValue;
-        $params[] = $searchValue;
+        $where[] = "(u.user_id LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ?)";
+        $term = '%' . $search . '%';
+        array_push($params, $term, $term, $term, $term);
     }
-
     if ($status !== '') {
         $where[] = 'a.status = ?';
         $params[] = $status;
     }
-
     $whereSql = implode(' AND ', $where);
 
     $stmt = $pdo->prepare("
-        SELECT
-            a.id,
-            a.attendance_date,
-            a.status,
-            u.user_id AS student_id,
-            u.first_name,
-            u.last_name,
-            u.email
+        SELECT a.id, a.attendance_date, a.status,
+               u.user_id AS student_id, u.first_name, u.last_name, u.email
         FROM attendance a
-        INNER JOIN users u ON u.id = a.user_id
+        INNER JOIN users u ON u.user_id = a.user_id
+        INNER JOIN class_sessions cs ON cs.class_date = a.attendance_date AND cs.status = 'scheduled'
         WHERE $whereSql
-        ORDER BY
-            a.attendance_date DESC,
-            u.first_name ASC,
-            u.last_name ASC
+        ORDER BY a.attendance_date DESC, u.first_name ASC, u.last_name ASC
     ");
-
     $stmt->execute($params);
     $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    foreach ($records as $record) {
-
-        $totalRecords++;
-
-        if ($record['status'] === 'Present') {
-            $totalPresent++;
-        } elseif ($record['status'] === 'Absent') {
-            $totalAbsent++;
-        } elseif ($record['status'] === 'Late') {
-            $totalLate++;
-        }
-    }
-
 } catch (PDOException $e) {
-
     error_log($e->getMessage());
-    $error = 'Unable to generate attendance report.';
+    $error = 'Unable to generate attendance report. Please verify that the class schedule migration has been applied.';
 }
 
 /* =========================================================
@@ -148,7 +155,7 @@ $latePercentage    = 0;
 
 if ($totalRecords > 0) {
 
-    $presentPercentage = round(($totalPresent / $totalRecords) * 100, 1);
+    $presentPercentage = round((($totalPresent + $totalLate) / $totalRecords) * 100, 1);
     $absentPercentage  = round(($totalAbsent / $totalRecords) * 100, 1);
     $latePercentage    = round(($totalLate / $totalRecords) * 100, 1);
 }
@@ -1572,7 +1579,7 @@ require __DIR__ . '/../includes/header.php';
 
                 <div class="ar-performance-metric">
                     <strong><?= number_format($totalRecords) ?></strong>
-                    <span>Total Records</span>
+                    <span>Expected Attendance</span>
                 </div>
 
                 <div class="ar-performance-metric">
