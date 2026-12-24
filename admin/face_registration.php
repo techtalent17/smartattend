@@ -87,102 +87,115 @@ if ($studentId > 0) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_face'])) {
 
+    $savedPhotoPath = '';
+
     try {
 
-        if (function_exists('verify_csrf')) {
-
-            if (!verify_csrf($_POST['csrf_token'] ?? '')) {
-                throw new Exception(
-                    'Invalid security token. Please try again.'
-                );
-            }
+        if (!verify_csrf($_POST['csrf_token'] ?? '')) {
+            throw new Exception('Invalid security token. Please refresh and try again.');
         }
 
         $studentId = (int)($_POST['student_id'] ?? 0);
-        $faceData = trim($_POST['face_data'] ?? '');
+        $faceData = trim((string)($_POST['face_data'] ?? ''));
 
         if ($studentId <= 0) {
             throw new Exception('Please select a student.');
         }
 
-        if ($faceData === '') {
-            throw new Exception('Please capture the student face first.');
+        if ($faceData === '' || strlen($faceData) > 7 * 1024 * 1024) {
+            throw new Exception('Please capture a valid face image up to 5 MB.');
         }
 
-        /* Validate image data URL */
-
-        if (
-            !preg_match(
-                '/^data:image\/jpeg;base64,/',
-                $faceData
-            )
-        ) {
-            throw new Exception('Invalid face image format.');
+        if (!preg_match('/^data:image\\/jpeg;base64,/', $faceData)) {
+            throw new Exception('Invalid face image format. Please capture the image again.');
         }
 
-        $imageContent = substr(
-            $faceData,
-            strpos($faceData, ',') + 1
-        );
-
+        $imageContent = substr($faceData, strpos($faceData, ',') + 1);
         $decodedImage = base64_decode($imageContent, true);
 
-        if ($decodedImage === false || strlen($decodedImage) > 5 * 1024 * 1024) {
+        if ($decodedImage === false || strlen($decodedImage) < 1 || strlen($decodedImage) > 5 * 1024 * 1024) {
             throw new Exception('Invalid or oversized face image.');
         }
 
         $imageInfo = @getimagesizefromstring($decodedImage);
 
-        if (
-            !$imageInfo ||
-            $imageInfo['mime'] !== 'image/jpeg'
-        ) {
-            throw new Exception('Invalid face image.');
+        if (!$imageInfo || ($imageInfo['mime'] ?? '') !== 'image/jpeg') {
+            throw new Exception('The captured face image is not a valid JPEG.');
         }
 
-        /* Verify student */
-
         $check = $pdo->prepare("
-            SELECT id
+            SELECT id, user_id
             FROM users
             WHERE id = ?
               AND role = 'user'
             LIMIT 1
         ");
-
         $check->execute([$studentId]);
+        $student = $check->fetch(PDO::FETCH_ASSOC);
 
-        if (!$check->fetch()) {
+        if (!$student) {
             throw new Exception('Student not found.');
         }
 
-        /* Save face data */
+        $faceDirectory = __DIR__ . '/../uploads/faces';
+
+        if (!is_dir($faceDirectory) && !mkdir($faceDirectory, 0750, true) && !is_dir($faceDirectory)) {
+            throw new Exception('Face image directory could not be created.');
+        }
+
+        if (!is_writable($faceDirectory)) {
+            throw new Exception('Face image directory is not writable.');
+        }
+
+        $filename = 'student-' . $studentId . '-' . bin2hex(random_bytes(8)) . '.jpg';
+        $targetPath = $faceDirectory . DIRECTORY_SEPARATOR . $filename;
+        $temporaryPath = $targetPath . '.tmp';
+
+        $written = file_put_contents($temporaryPath, $decodedImage, LOCK_EX);
+
+        if ($written !== strlen($decodedImage)) {
+            @unlink($temporaryPath);
+            throw new Exception('Face image could not be saved.');
+        }
+
+        if (!rename($temporaryPath, $targetPath)) {
+            @unlink($temporaryPath);
+            throw new Exception('Face image could not be finalized.');
+        }
+
+        $savedPhotoPath = $targetPath;
 
         $stmt = $pdo->prepare("
             UPDATE users
-            SET face_data = ?
+            SET face_photo = ?
             WHERE id = ?
               AND role = 'user'
         ");
+        $stmt->execute([$filename, $studentId]);
 
-        $stmt->execute([
-            $faceData,
-            $studentId
-        ]);
+        if ($stmt->rowCount() !== 1) {
+            throw new Exception('Student face profile could not be updated.');
+        }
 
+        $savedPhotoPath = '';
         $_SESSION['success'] = 'Face registered successfully.';
 
-        redirect(
-            'face_registration.php?student_id=' . $studentId
-        );
+        redirect('face_registration.php?student_id=' . $studentId);
 
     } catch (PDOException $e) {
 
-        error_log($e->getMessage());
+        if ($savedPhotoPath !== '' && is_file($savedPhotoPath)) {
+            @unlink($savedPhotoPath);
+        }
 
-        $error = 'Database error. Please check your face registration setup.';
+        error_log('SmartAttend face registration: ' . $e->getMessage());
+        $error = 'Database error. Please check the face registration setup.';
 
     } catch (Exception $e) {
+
+        if ($savedPhotoPath !== '' && is_file($savedPhotoPath)) {
+            @unlink($savedPhotoPath);
+        }
 
         $error = $e->getMessage();
     }
@@ -192,11 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_face'])) {
    CSRF
 ========================================== */
 
-$csrfToken = '';
-
-if (function_exists('csrf_token')) {
-    $csrfToken = csrf_token();
-}
+$csrfToken = csrf_token();
 
 require __DIR__ . '/../includes/header.php';
 
