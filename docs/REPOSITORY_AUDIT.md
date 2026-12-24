@@ -137,3 +137,6 @@ Implemented on the working branch:
 - Added Class Schedule to the admin dashboard navigation.
 
 Deployment note: back up the database and run the migration before deploying these PHP changes. Do not run the migration against production until the existing migration history and database backup have been checked. This change does not create a weekly timetable automatically. Administrators must enter the actual class dates. The current data model supports one class session per date.
+
+
+- Updated admin attendance reports to calculate expected attendance as scheduled class dates multiplied by the selected student population. Missing Present/Late entries are counted as Absent, and Late is included in the attendance rate to match the student dashboard. Detailed records now join on the actual attendance key `users.user_id = attendance.user_id`, and only scheduled, past/current dates are included.
