@@ -54,26 +54,35 @@ try {
 
     // ==========================================
     // TODAY'S ATTENDANCE STATUS
+    // A missing record on a scheduled class date is Absent.
     // ==========================================
 
-    $statusRows = $pdo->query("
-        SELECT status, COUNT(*) AS total
-        FROM attendance
-        WHERE attendance_date=CURDATE()
-        GROUP BY status
-    ")->fetchAll(PDO::FETCH_ASSOC);
+    $todayHasClass = (int)$pdo->query("
+        SELECT COUNT(*)
+        FROM class_sessions
+        WHERE class_date = CURDATE()
+          AND status = 'scheduled'
+    ")->fetchColumn() > 0;
 
-    foreach ($statusRows as $row) {
+    if ($todayHasClass) {
+        $todayStudents = $totalStudents;
+        $todayStatusRows = $pdo->query("
+            SELECT
+                SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) AS present_count,
+                SUM(CASE WHEN status = 'Late' THEN 1 ELSE 0 END) AS late_count
+            FROM attendance
+            WHERE attendance_date = CURDATE()
+        ")->fetch(PDO::FETCH_ASSOC) ?: [];
 
-        $s = strtolower(trim((string)$row['status']));
-
-        if ($s === 'present') {
-            $todayPresent = (int)$row['total'];
-        } elseif ($s === 'late') {
-            $todayLate = (int)$row['total'];
-        } elseif ($s === 'absent') {
-            $todayAbsent = (int)$row['total'];
-        }
+        $todayPresent = (int)($todayStatusRows['present_count'] ?? 0);
+        $todayLate = (int)($todayStatusRows['late_count'] ?? 0);
+        $todayAbsent = max(0, $todayStudents - $todayPresent - $todayLate);
+        $todayAttendance = $todayPresent + $todayLate;
+    } else {
+        $todayPresent = 0;
+        $todayLate = 0;
+        $todayAbsent = 0;
+        $todayAttendance = 0;
     }
 
 
