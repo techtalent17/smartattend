@@ -115,7 +115,7 @@ try {
     $totalLate = (int)($summary['late_count'] ?? 0);
     $totalAbsent = max(0, $totalRecords - $totalPresent - $totalLate);
 
-    $where = ['a.attendance_date BETWEEN ? AND ?'];
+    $where = ['a.attendance_date BETWEEN ? AND ?', 'a.attendance_date <= CURDATE()'];
     $params = [$fromDate, $toDate];
     if ($search !== '') {
         $where[] = "(u.user_id LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ?)";
@@ -1729,7 +1729,7 @@ require __DIR__ . '/../includes/header.php';
                     <div class="ar-dist-top">
                         <span class="ar-dist-name">
                             <span class="ar-dist-dot" style="background:#13ad7b;"></span>
-                            Present
+                            Attended (Present + Late)
                         </span>
 
                         <span class="ar-dist-value">
