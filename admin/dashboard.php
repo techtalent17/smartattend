@@ -1424,6 +1424,11 @@ require __DIR__ . '/../includes/header.php';
                 Attendance Records
             </a>
 
+            <a class="sa-link" href="class_sessions.php">
+                <span class="sa-link-icon">▦</span>
+                Class Schedule
+            </a>
+
             <a class="sa-link" href="face_registration.php">
                 <span class="sa-link-icon">◎</span>
                 Face Registration
