@@ -118,47 +118,41 @@ if ($photoDirectory !== false) {
 | 1. users.id (database primary key)
 | 2. users.user_id (student ID)
 |
-| Class dates are detected from attendance records.
+| Class dates come from the administrator-managed class_sessions table.
 */
 
 $studentDbId = (int)$profile['id'];
 
 $classQuery = $pdo->query("
-    SELECT COUNT(DISTINCT attendance_date)
-    FROM attendance
-    WHERE attendance_date <= CURDATE()
+    SELECT COUNT(*)
+    FROM class_sessions
+    WHERE status = 'scheduled'
+      AND class_date <= CURDATE()
 ");
-
 $total = (int)$classQuery->fetchColumn();
 
 $statsQuery = $pdo->prepare("
     SELECT
         COUNT(DISTINCT CASE
-            WHEN LOWER(TRIM(status)) IN ('present', 'late')
-            THEN attendance_date
+            WHEN LOWER(TRIM(a.status)) IN ('present', 'late')
+            THEN a.attendance_date
         END) AS attended_count,
-
         COUNT(DISTINCT CASE
-            WHEN LOWER(TRIM(status)) = 'present'
-            THEN attendance_date
+            WHEN LOWER(TRIM(a.status)) = 'present'
+            THEN a.attendance_date
         END) AS present_count,
-
         COUNT(DISTINCT CASE
-            WHEN LOWER(TRIM(status)) = 'late'
-            THEN attendance_date
+            WHEN LOWER(TRIM(a.status)) = 'late'
+            THEN a.attendance_date
         END) AS late_count
-
-    FROM attendance
-
-    WHERE (
-        user_id = ?
-        OR user_id = ?
-    )
-    AND attendance_date <= CURDATE()
+    FROM attendance a
+    INNER JOIN class_sessions cs
+        ON cs.class_date = a.attendance_date
+       AND cs.status = 'scheduled'
+    WHERE (a.user_id = ? OR a.user_id = ?)
+      AND a.attendance_date <= CURDATE()
 ");
-
 $statsQuery->execute([$studentDbId, $userId]);
-
 $stats = $statsQuery->fetch(PDO::FETCH_ASSOC) ?: [];
 
 $present = (int)($stats['present_count'] ?? 0);
