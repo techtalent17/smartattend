@@ -1,4 +1,3 @@
-```php
 <?php
 
 session_start();
@@ -711,4 +710,3 @@ if (function_exists('csrf_token')) {
 </body>
 
 </html>
-```
