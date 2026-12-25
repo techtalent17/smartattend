@@ -1,8 +1,17 @@
-name: Build Smart Attendance WebView APK
+name: Build SmartAttend Android APKs
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+      - 'update/**'
+    paths:
+      - 'app/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
     branches:
       - main
     paths:
@@ -43,12 +52,19 @@ jobs:
           fi
           echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           test -s app/google-services.json
-      - name: Build WebView debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Build PHP and Cloudflare debug APKs
+        run: gradle --no-daemon assemblePhpDebug assembleCloudflareDebug
+      - name: Upload PHP APK
         uses: actions/upload-artifact@v4
         with:
-          name: smart-attendance-webview-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: smartattend-php-android-debug-apk
+          path: app/build/outputs/apk/php/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Cloudflare APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartattend-cloudflare-android-debug-apk
+          path: app/build/outputs/apk/cloudflare/debug/*.apk
           if-no-files-found: error
           retention-days: 14
