@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setLoadWithOverviewMode(true);
@@ -371,7 +372,7 @@ public class MainActivity extends Activity {
     private void loadApp() {
         errorPanel.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
-        webView.loadUrl(BuildConfig.API_BASE_URL + "/");
+        webView.loadUrl(BuildConfig.API_BASE_URL + BuildConfig.START_PATH);
     }
 
     @Override
