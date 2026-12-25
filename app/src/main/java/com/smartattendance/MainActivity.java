@@ -91,7 +91,10 @@ public class MainActivity extends Activity {
 
         Button retry = new Button(this);
         retry.setText("Retry");
-        retry.setOnClickListener(v -> checkForUpdatesThenLoad());
+        retry.setOnClickListener(v -> {
+            if (BuildConfig.ALLOW_SELF_UPDATE) checkForUpdatesThenLoad();
+            else loadApp();
+        });
 
         errorPanel.addView(message);
         errorPanel.addView(retry);
