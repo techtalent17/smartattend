@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.SmartAttend" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/sa_brand_teal</item>
+        <item name="android:statusBarColor">@color/sa_brand_navy</item>
+        <item name="android:navigationBarColor">@color/sa_brand_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/sa_brand_navy</item>
+    </style>
+</resources>
