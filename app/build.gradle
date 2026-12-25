@@ -5,18 +5,19 @@ plugins {
 
 android {
     namespace 'com.smartattendance'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.smartattendance'
         minSdk 23
-        targetSdk 34
-        versionCode 3
-        versionName '1.2.0'
+        targetSdk 36
+        versionCode 4
+        versionName '1.3.0'
     }
 
-    // Both variants use the registered Firebase Android package so the
-    // same google-services.json can configure either backend build.
+    // PHP and Cloudflare are alternative backend builds of the same app.
+    // Keep one application ID so the existing Firebase Android client works.
+    // Only one backend AAB should be submitted for a given Play Store release.
     flavorDimensions += 'backend'
     productFlavors {
         php {
@@ -28,6 +29,25 @@ android {
             dimension 'backend'
             versionNameSuffix '-cloudflare'
             buildConfigField 'String', 'API_BASE_URL', '"https://smartattend-api.mainul-ru-ac-bd.workers.dev"'
+        }
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('keystore/release.jks')
+            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('ANDROID_KEY_ALIAS')
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Android's standard debug key signs installable test APKs.
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
         }
     }
 
