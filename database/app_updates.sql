@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS app_updates (
   published_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_app_updates_version_code (version_code),
   KEY idx_app_updates_active (is_active, version_code),
   KEY idx_app_updates_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
