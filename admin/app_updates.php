@@ -31,8 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $minimum = filter_var($_POST['min_supported_version_code'] ?? 1, FILTER_VALIDATE_INT);
         $active = isset($_POST['is_active']) ? 1 : 0;
 
+        $highestVersionCode = (int)$pdo->query("SELECT COALESCE(MAX(version_code), 0) FROM app_updates")->fetchColumn();
+
         if ($versionName === '' || strlen($versionName) > 32 || !$versionCode || $versionCode < 1) {
             $error = 'Enter a valid version name and positive version code.';
+        } elseif ($versionCode <= $highestVersionCode) {
+            $error = 'Version code must be greater than every previously published version.';
         } elseif (!filter_var($apkUrl, FILTER_VALIDATE_URL) || strtolower((string)parse_url($apkUrl, PHP_URL_SCHEME)) !== 'https') {
             $error = 'APK link must be a valid HTTPS URL.';
         } elseif ($minimum === false || $minimum < 1 || $minimum > $versionCode) {
