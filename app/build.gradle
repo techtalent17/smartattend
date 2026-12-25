@@ -22,6 +22,18 @@ android {
         buildConfigField 'String', 'API_BASE_URL', '"https://smartattend.xyz"'
     }
 
+    flavorDimensions += 'distribution'
+    productFlavors {
+        direct {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'ALLOW_SELF_UPDATE', 'true'
+        }
+        playStore {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'ALLOW_SELF_UPDATE', 'false'
+        }
+    }
+
     buildFeatures {
         buildConfig true
     }
