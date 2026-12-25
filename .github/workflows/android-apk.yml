@@ -72,19 +72,19 @@ jobs:
           fi
 
       - name: Build and lint debug APK
-        run: gradle --no-daemon clean lintDebug assembleDebug
+        run: gradle --no-daemon clean lintDirectDebug assembleDirectDebug assemblePlayStoreDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: smartattend-android-debug-v1.3.0
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: smartattend-direct-android-debug-v1.3.0
+          path: app/build/outputs/apk/direct/debug/app-direct-debug.apk
           if-no-files-found: error
           retention-days: 14
 
       - name: Build signed release APK and AAB
         if: steps.signing.outputs.ready == 'true'
-        run: gradle --no-daemon assembleRelease bundleRelease
+        run: gradle --no-daemon assembleDirectRelease bundlePlayStoreRelease
 
       - name: Upload signed release APK and AAB
         if: steps.signing.outputs.ready == 'true'
@@ -92,8 +92,8 @@ jobs:
         with:
           name: smartattend-android-release-v1.3.0
           path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/direct/release/app-direct-release.apk
+            app/build/outputs/bundle/playStoreRelease/app-playStore-release.aab
           if-no-files-found: error
           retention-days: 30
 
