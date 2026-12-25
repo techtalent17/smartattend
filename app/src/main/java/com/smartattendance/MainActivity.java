@@ -165,10 +165,11 @@ public class MainActivity extends Activity {
         });
 
         if (state == null) {
-            checkForUpdatesThenLoad();
+            if (BuildConfig.ALLOW_SELF_UPDATE) checkForUpdatesThenLoad();
+            else loadApp();
         } else {
             webView.restoreState(state);
-            checkForUpdatesOnly();
+            if (BuildConfig.ALLOW_SELF_UPDATE) checkForUpdatesOnly();
         }
     }
 
