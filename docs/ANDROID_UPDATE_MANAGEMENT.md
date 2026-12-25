@@ -1,29 +1,92 @@
-# SmartAttend Android Update Management
+# SmartAttend Android 1.3.0 Release and Update Guide
 
-## Install the backend
-1. Back up the production database.
-2. Import `database/app_updates.sql` into the same MySQL database used by SmartAttend.
+## Current Android configuration
+
+- Application ID: `com.smartattendance`
+- Version name: `1.3.0`
+- Version code: `4`
+- Minimum Android: API 23 (Android 6.0)
+- Compile SDK / target SDK: API 36 (Android 16)
+- Backend: `https://smartattend.xyz` (PHP/MySQL authentication)
+- Android launcher icon and Android 12+ splash branding are included.
+
+The Cloudflare Worker is not configured as an Android login backend in this release. Keep the Android app on the PHP/MySQL backend until Cloudflare authentication, student sessions, and attendance endpoints are fully verified.
+
+## Two distribution channels
+
+### Direct APK
+
+The `direct` flavor enables the SmartAttend update API. It checks `/api/app-version.php` at launch and shows an optional or mandatory update prompt.
+
+1. Build `assembleDirectRelease` with the direct-distribution signing key.
+2. Upload `app-direct-release.apk` to a stable HTTPS URL.
+3. Import `database/app_updates.sql` into the production MySQL database after taking a backup.
+4. Deploy `api/app-version.php` and `admin/app_updates.php`.
+5. Open `/admin/app_updates.php` as an administrator.
+6. Publish the version name, increasing version code, direct APK HTTPS URL, release notes, and minimum supported version code.
+
+The Android installer always asks the user to confirm installation. Android does not allow an ordinary app to silently install its own APK.
+
+### Google Play Store
+
+The `playStore` flavor disables the self-hosted APK updater. Google Play manages installs and app updates for this variant.
+
+Build `bundlePlayStoreRelease` and upload the resulting AAB to Play Console. Google Play App Signing should be enabled. Do not use the admin panel's direct APK link to update a Play Store installation: Google Play signs delivered APKs with the Play app-signing key, which is different from the developer upload key.
+
+## Signing secrets for GitHub Actions
+
+The workflow always builds debug APKs. It builds a signed direct APK and Play Store AAB only when all four repository secrets are configured:
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Create a dedicated release keystore locally and keep a secure offline backup. Example command:
+
+```powershell
+keytool -genkeypair -v -keystore smartattend-release.jks -alias smartattend -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Convert it to Base64 in PowerShell without printing the secret in ChatGPT:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("smartattend-release.jks")) | Set-Clipboard
+```
+
+Add the four values under GitHub repository Settings -> Secrets and variables -> Actions. Never commit the keystore or its passwords.
+
+The same direct-distribution keystore and alias must sign every direct APK update. Changing the signing key prevents Android from updating an existing installation. Debug APKs use a separate debug application ID and cannot update the production release.
+
+## Version publishing rules
+
+- Increase `versionCode` for every published release. The admin panel rejects a code that is not greater than all previously published versions.
+- Publishing a new active release deactivates the previous active release in the same database transaction.
+- Set `min_supported_version_code` to the oldest version that can still be used.
+- Enable Force Update only when versions below that minimum must be blocked.
+- Keep APK links HTTPS and publicly downloadable by the Android package installer.
+- User accounts and attendance data remain in the server database. A normal in-place app update does not create a new account or delete attendance history.
+
+If the update endpoint is unavailable, the app continues to the portal. A forced update therefore requires a reachable update API and a valid APK link.
+
+## Production deployment safety
+
+1. Back up the production MySQL database.
+2. Review the existing schema and import `database/app_updates.sql` once.
 3. Deploy `api/app-version.php` and `admin/app_updates.php`.
-4. Sign in as an administrator and open `/admin/app_updates.php`.
+4. Test the API response before publishing a release.
+5. Publish a low-risk optional update first; verify on a real Android device.
+6. Enable Force Update only after the direct APK has been tested and is available.
 
-## Publish a release
-1. Build a release APK and upload it to a stable HTTPS download location.
-2. Enter its version name, monotonically increasing version code, direct APK URL and release notes.
-3. Set the minimum supported version code. Older installations below this value are blocked when the release is marked Force Update.
-4. Publish the release as active.
+Do not run database migrations or change the production website merely because an Android build succeeds. PHP login, camera permission, QR scanning, attendance writes, and database records still require real-device and production-environment verification.
 
-The API endpoint is `/api/app-version.php`. It returns the active release as JSON.
+## Google Play release checklist
 
-## Android update behavior
-The Android client checks the endpoint on launch. Optional updates can be postponed. A forced update blocks app use when the installed version code is below the configured minimum. The Update action opens the HTTPS APK link using Android's browser/download handler; the user completes installation through Android's package installer.
+- Upload the signed Play Store AAB, not the debug APK.
+- Complete the Play Console store listing, screenshots, app icon, support contact, and privacy policy.
+- Complete the Data safety form accurately for the data actually collected by the website and app.
+- Declare camera usage and explain its attendance purpose in the privacy policy and in-app disclosures where required.
+- Test login, registration, camera permission, QR attendance, logout, network failure, and update behavior on supported Android devices.
+- Review Play Console policy notices and complete the required testing track before production rollout.
 
-## Critical signing and account safety
-- Keep the existing `applicationId` unchanged.
-- Preserve the original release signing keystore and alias. A different signing key cannot update an existing installation.
-- Increase `versionCode` for every release.
-- Do not clear app data or uninstall the app as part of an update.
-- User accounts and attendance records remain on the server-side database; a normal in-place APK update does not recreate them.
-- Back up the keystore securely. Never commit keystore files or passwords to GitHub.
-
-## Current repository note
-The checked-in Android Gradle configuration currently uses versionCode 3 and versionName 1.2.0. Treat these as the current client values unless a newer signed build has already been distributed.
+New apps and app updates submitted from 31 August 2026 must target Android 16 (API 36) or higher. See the official [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878) and [Android Gradle Plugin compatibility table](https://developer.android.com/build/releases/about-agp).
