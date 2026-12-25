@@ -10,6 +10,5 @@
         <item name="android:windowSplashScreenBackground">@color/sa_brand_navy</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_smartattend_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/sa_brand_navy</item>
-        <item name="android:postSplashScreenTheme">@style/Theme.SmartAttend</item>
     </style>
 </resources>
