@@ -45,6 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Please enter update notes.';
         } else {
             try {
+                $pdo->beginTransaction();
+                if ($active) {
+                    $pdo->exec("UPDATE app_updates SET is_active = 0 WHERE is_active = 1");
+                }
+
                 $stmt = $pdo->prepare("INSERT INTO app_updates
                     (version_name, version_code, apk_url, update_notes, force_update,
                      min_supported_version_code, is_active, published_by)
@@ -53,8 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $versionName, $versionCode, $apkUrl, $notes, $force,
                     $minimum, $active, (int)($_SESSION['auth_user']['id'] ?? 0) ?: null
                 ]);
+                $pdo->commit();
                 $success = 'Version ' . $versionName . ' has been published.';
             } catch (PDOException $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
                 error_log('SmartAttend app update publish: ' . $e->getMessage());
                 $error = 'Could not publish this version. Check the database and try again.';
             }
