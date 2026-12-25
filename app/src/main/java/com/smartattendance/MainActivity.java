@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
         } catch (Exception ignored) {
-            return BuildConfig.VERSION_CODE;
+            return 0;
         }
     }
 
@@ -182,9 +182,9 @@ public class MainActivity extends Activity {
     private void showUpdateDialog(String version, String notes, String apkUrl, boolean mandatory) {
         if (updateDialogVisible) return;
         updateDialogVisible = true;
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(mandatory ? "Update required" : "SmartAttend update available")
-            .setMessage("Version " + version + "\n\n" + notes)
+            .setMessage("Version " + version + "\\n\\n" + notes)
             .setCancelable(!mandatory)
             .setPositiveButton("Download Update", (d, which) -> {
                 try {
@@ -195,11 +195,13 @@ public class MainActivity extends Activity {
                 }
                 if (mandatory) finish();
                 else if (webView.getUrl() == null) loadApp();
-            })
-            .setNegativeButton(mandatory ? null : "Later", (d, which) -> {
+            });
+        if (!mandatory) {
+            builder.setNegativeButton("Later", (d, which) -> {
                 if (webView.getUrl() == null) loadApp();
-            })
-            .create();
+            });
+        }
+        AlertDialog dialog = builder.create();
         dialog.setOnDismissListener(d -> {
             updateDialogVisible = false;
             if (!mandatory && webView.getUrl() == null) loadApp();
