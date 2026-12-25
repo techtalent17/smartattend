@@ -1,8 +1,13 @@
 package com.smartattendance;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -16,10 +21,23 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class MainActivity extends Activity {
     private WebView webView;
     private ProgressBar progress;
     private LinearLayout errorPanel;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private boolean updateDialogVisible = false;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -38,7 +56,7 @@ public class MainActivity extends Activity {
         message.setTextColor(Color.rgb(30, 45, 60));
         Button retry = new Button(this);
         retry.setText("Retry");
-        retry.setOnClickListener(v -> loadApp());
+        retry.setOnClickListener(v -> checkForUpdatesThenLoad());
         errorPanel.addView(message);
         errorPanel.addView(retry);
         errorPanel.setVisibility(View.GONE);
@@ -76,8 +94,117 @@ public class MainActivity extends Activity {
                 progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
             }
         });
-        if (state == null) loadApp();
-        else webView.restoreState(state);
+
+        if (state == null) {
+            checkForUpdatesThenLoad();
+        } else {
+            webView.restoreState(state);
+            checkForUpdatesOnly();
+        }
+    }
+
+    private int installedVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception ignored) {
+            return BuildConfig.VERSION_CODE;
+        }
+    }
+
+    private void checkForUpdatesThenLoad() {
+        errorPanel.setVisibility(View.GONE);
+        progress.setVisibility(View.VISIBLE);
+        checkForUpdatesOnly();
+    }
+
+    private void checkForUpdatesOnly() {
+        updateExecutor.execute(() -> {
+            JSONObject release = null;
+            HttpURLConnection connection = null;
+            try {
+                URL url = new URL(BuildConfig.API_BASE_URL + "/api/app-version.php");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
+                connection.setRequestProperty("Accept", "application/json");
+                int status = connection.getResponseCode();
+                InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+                if (stream != null && status >= 200 && status < 300) {
+                    StringBuilder body = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) body.append(line);
+                    }
+                    JSONObject json = new JSONObject(body.toString());
+                    if (json.optBoolean("available", false)) release = json;
+                }
+            } catch (Exception ignored) {
+                // Keep the app usable when the update service is temporarily unreachable.
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+
+            final JSONObject result = release;
+            mainHandler.post(() -> handleUpdateResult(result));
+        });
+    }
+
+    private void handleUpdateResult(JSONObject release) {
+        if (isFinishing() || isDestroyed()) return;
+        int installed = installedVersionCode();
+
+        if (release == null) {
+            if (webView.getUrl() == null) loadApp();
+            return;
+        }
+
+        int latest = release.optInt("version_code", 0);
+        int minimum = release.optInt("min_supported_version_code", 1);
+        boolean force = release.optBoolean("force_update", false);
+        String apkUrl = release.optString("apk_url", "");
+        String version = release.optString("version_name", "new version");
+        String notes = release.optString("update_notes", "A new version is available.");
+
+        boolean belowMinimum = installed < minimum;
+        boolean forcedRelease = force && installed < latest;
+        boolean updateAvailable = latest > installed;
+
+        if (belowMinimum || forcedRelease || updateAvailable) {
+            boolean mandatory = belowMinimum || forcedRelease;
+            showUpdateDialog(version, notes, apkUrl, mandatory);
+        } else if (webView.getUrl() == null) {
+            loadApp();
+        }
+    }
+
+    private void showUpdateDialog(String version, String notes, String apkUrl, boolean mandatory) {
+        if (updateDialogVisible) return;
+        updateDialogVisible = true;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(mandatory ? "Update required" : "SmartAttend update available")
+            .setMessage("Version " + version + "\n\n" + notes)
+            .setCancelable(!mandatory)
+            .setPositiveButton("Download Update", (d, which) -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl));
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                    if (!mandatory) loadApp();
+                }
+                if (mandatory) finish();
+                else if (webView.getUrl() == null) loadApp();
+            })
+            .setNegativeButton(mandatory ? null : "Later", (d, which) -> {
+                if (webView.getUrl() == null) loadApp();
+            })
+            .create();
+        dialog.setOnDismissListener(d -> {
+            updateDialogVisible = false;
+            if (!mandatory && webView.getUrl() == null) loadApp();
+        });
+        dialog.show();
     }
 
     private void loadApp() {
@@ -97,6 +224,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        updateExecutor.shutdownNow();
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.stopLoading();
