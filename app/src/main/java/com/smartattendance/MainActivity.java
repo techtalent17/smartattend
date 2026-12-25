@@ -1,9 +1,13 @@
 package com.smartattendance;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -16,10 +20,16 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class MainActivity extends Activity {
+    private static final int CAMERA_PERMISSION_REQUEST = 4102;
+
     private WebView webView;
     private ProgressBar progress;
     private LinearLayout errorPanel;
+    private PermissionRequest pendingCameraRequest;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -75,9 +85,69 @@ public class MainActivity extends Activity {
                 progress.setProgress(newProgress);
                 progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
             }
+
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> handleWebPermissionRequest(request));
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingCameraRequest == request) pendingCameraRequest = null;
+            }
         });
+
         if (state == null) loadApp();
         else webView.restoreState(state);
+    }
+
+    private boolean isTrustedCameraOrigin(Uri origin) {
+        if (origin == null || !"https".equalsIgnoreCase(origin.getScheme())) return false;
+        String host = origin.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase();
+        return host.equals("smartattend.xyz")
+                || host.endsWith(".smartattend.xyz")
+                || host.endsWith(".workers.dev");
+    }
+
+    private void handleWebPermissionRequest(PermissionRequest request) {
+        if (!isTrustedCameraOrigin(request.getOrigin())) {
+            request.deny();
+            return;
+        }
+
+        List<String> allowed = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                allowed.add(resource);
+            }
+        }
+        if (allowed.isEmpty()) {
+            request.deny();
+            return;
+        }
+
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(allowed.toArray(new String[0]));
+        } else {
+            if (pendingCameraRequest != null) pendingCameraRequest.deny();
+            pendingCameraRequest = request;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != CAMERA_PERMISSION_REQUEST || pendingCameraRequest == null) return;
+
+        PermissionRequest request = pendingCameraRequest;
+        pendingCameraRequest = null;
+        if (grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                && isTrustedCameraOrigin(request.getOrigin())) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            request.deny();
+        }
     }
 
     private void loadApp() {
@@ -97,6 +167,10 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pendingCameraRequest != null) {
+            pendingCameraRequest.deny();
+            pendingCameraRequest = null;
+        }
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.stopLoading();
