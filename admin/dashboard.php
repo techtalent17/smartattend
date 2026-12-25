@@ -133,15 +133,25 @@ try {
 
     $chartRows = $pdo->query("
         SELECT
-            attendance_date,
-            SUM(CASE WHEN status='Present' THEN 1 ELSE 0 END) AS present_count,
-            SUM(CASE WHEN status='Late' THEN 1 ELSE 0 END) AS late_count,
-            SUM(CASE WHEN status='Absent' THEN 1 ELSE 0 END) AS absent_count
-        FROM attendance
-        WHERE attendance_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-        AND attendance_date <= CURDATE()
-        GROUP BY attendance_date
-        ORDER BY attendance_date ASC
+            cs.class_date AS attendance_date,
+            COUNT(DISTINCT CASE WHEN a.status = 'Present' THEN u.id END) AS present_count,
+            COUNT(DISTINCT CASE WHEN a.status = 'Late' THEN u.id END) AS late_count,
+            GREATEST(
+                COUNT(DISTINCT u.id) -
+                COUNT(DISTINCT CASE WHEN a.status IN ('Present', 'Late') THEN u.id END),
+                0
+            ) AS absent_count
+        FROM class_sessions cs
+        CROSS JOIN users u
+        LEFT JOIN attendance a
+            ON a.attendance_date = cs.class_date
+           AND a.user_id = u.user_id
+        WHERE cs.status = 'scheduled'
+          AND cs.class_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+          AND cs.class_date <= CURDATE()
+          AND u.role = 'user'
+        GROUP BY cs.class_date
+        ORDER BY cs.class_date ASC
     ")->fetchAll(PDO::FETCH_ASSOC);
 
     $chartMap = [];
