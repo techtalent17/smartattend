@@ -6,6 +6,10 @@
 .firebaserc
 service-account*.json
 *-service-account*.json
+app/google-services.json
+app/keystore/
+*.jks
+*.keystore
 wrangler.local.toml
 
 # Local databases and runtime artifacts
