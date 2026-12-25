@@ -15,20 +15,17 @@ android {
         versionName '1.2.0'
     }
 
-    // Ship two APK variants from the same Android client:
-    // PHP uses the existing smartattend.xyz application.
-    // Cloudflare uses the Worker-hosted web application and API.
+    // Both variants use the registered Firebase Android package so the
+    // same google-services.json can configure either backend build.
     flavorDimensions += 'backend'
     productFlavors {
         php {
             dimension 'backend'
-            applicationIdSuffix '.php'
             versionNameSuffix '-php'
             buildConfigField 'String', 'API_BASE_URL', '"https://smartattend.xyz"'
         }
         cloudflare {
             dimension 'backend'
-            applicationIdSuffix '.cloudflare'
             versionNameSuffix '-cloudflare'
             buildConfigField 'String', 'API_BASE_URL', '"https://smartattend-api.mainul-ru-ac-bd.workers.dev"'
         }
