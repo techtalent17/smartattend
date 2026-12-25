@@ -1452,6 +1452,11 @@ require __DIR__ . '/../includes/header.php';
                 Activity Logs
             </a>
 
+            <a class="sa-link" href="app_updates.php">
+                <span class="sa-link-icon">⬆</span>
+                Android App Updates
+            </a>
+
         </nav>
 
         <div class="sa-side-spacer"></div>
