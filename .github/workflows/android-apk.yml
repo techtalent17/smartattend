@@ -1,10 +1,11 @@
-name: Build Smart Attendance WebView APK
+name: Build Smart Attendance Android APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - 'update/**'
     paths:
       - 'app/**'
       - '*.gradle'
@@ -33,22 +34,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Configure Firebase Android client
-        env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
-        run: |
-          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo 'Missing GOOGLE_SERVICES_JSON_BASE64 repository secret.'
-            exit 1
-          fi
-          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
-          test -s app/google-services.json
-      - name: Build WebView debug APK
+      - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: smart-attendance-webview-debug-apk
+          name: smart-attendance-android-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
